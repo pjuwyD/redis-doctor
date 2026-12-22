@@ -56,6 +56,37 @@ commands like `XTRIM` or `XAUTOCLAIM`, but the tool never runs them.
 - The keyspace is **sampled, not fully scanned**, and the report states the sample
   size and confidence.
 
+## Least-privilege user
+
+Don't give the tool an admin account. This ACL user (Redis 7 or newer) can run a full
+`analyze` and nothing that writes:
+
+```text
+ACL SETUSER doctor on >CHANGE_ME ~* resetchannels -@all
+  +ping +info +dbsize +scan +type +ttl +memory|usage
+  +strlen +llen +scard +zcard +hlen +xlen +xinfo
+  +config|get +client|list +client|setinfo +slowlog|get +slowlog|len
+  +latency|latest +latency|doctor +function|list +function|stats
+  +acl|list +acl|whoami
+```
+
+Enter it as one line. `+config|get` and `+acl|list` let the user read the server's
+configuration and the hashed passwords in its ACLs; without them the `config` and
+`security` checks are partly skipped.
+
+Add these only for what you use:
+
+| For | Add |
+|---|---|
+| Explore previews | `+hscan +sscan +zscan +xrange +getrange +lindex +object\|encoding` |
+| Explore with **Read full values** | `+get +hgetall +smembers +lrange +zrange` |
+| `analyze-cluster` | `+cluster\|info +cluster\|nodes` |
+
+```bash
+export REDIS_DOCTOR_USERNAME=doctor REDIS_DOCTOR_PASSWORD=...
+redis-doctor analyze redis://localhost:6379
+```
+
 ## How it is enforced
 
 The connection wrapper (`SafeRedis`) routes every command — including pipelined
@@ -71,5 +102,6 @@ analyzer ──► SafeRedis.execute("CONFIG", "GET", "maxmemory")
 
 ## Privacy
 
-No telemetry. Nothing leaves the machine. The tool works fully offline /
+No telemetry. Nothing leaves the machine unless you configure
+[notifications](configuration.md#notifications). The tool works fully offline /
 air-gapped, and the web dashboard binds to `127.0.0.1` by default.

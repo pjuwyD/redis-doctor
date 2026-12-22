@@ -40,6 +40,7 @@
 <li><a href="findings-catalog.html">Findings catalog</a></li>
 <li><a href="output-and-exit-codes.html">Output formats &amp; exit codes</a></li>
 <li><a class="active" href="safety.html">Safety guardrails</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
 </ul>
 <div class="sect">Guides</div><ul>
 <li><a href="guides/explore.html">Explore</a></li>
@@ -71,14 +72,20 @@
 <h2 id="blocked-unless-allow-write-no-command-path-uses-this">Blocked unless <code>--allow-write</code> (no command path uses this)<a class="anchor" href="#blocked-unless-allow-write-no-command-path-uses-this">#</a></h2>
 <p><code>FLUSHDB</code>, <code>FLUSHALL</code>, <code>CLIENT KILL</code>, <code>CONFIG SET</code>, <code>EVAL</code>, <code>EVALSHA</code>, <code>SCRIPT LOAD/FLUSH/KILL</code>, <code>FUNCTION LOAD/DELETE/FLUSH</code>, <code>MEMORY PURGE</code>, <code>XTRIM</code>, <code>XGROUP DELCONSUMER</code>, <code>XAUTOCLAIM</code>, <code>DEL</code>, <code>EXPIRE</code>, and any other mutating command. Remediation suggestions may <em>name</em> commands like <code>XTRIM</code> or <code>XAUTOCLAIM</code>, but the tool never runs them.</p>
 <h2 id="always">Always<a class="anchor" href="#always">#</a></h2>
-<ul><li><strong>Every</strong> Redis call is wrapped with a timeout (<code>--socket-timeout</code>, default 5s).</li><li><strong>Credentials are redacted</strong> from logs, reports, and the rendered target string.</li></ul>
-<p>A password in a URL becomes <code>***</code>. <code>RedisTarget</code> stores only <em>whether</em> a password exists; the value is excluded from serialization entirely.</p>
-<ul><li><strong>ACL output is aggressively redacted</strong> — password hashes (<code>#...</code>) and inline</li></ul>
-<p>passwords (<code>&gt;...</code>) are masked before anything is stored or displayed.</p>
-<ul><li><strong>Slowlog arguments are redacted</strong> — <code>AUTH</code>/<code>HELLO</code> arguments and any</li></ul>
-<p>high-entropy token are replaced with <code>***</code>.</p>
-<ul><li>The keyspace is <strong>sampled, not fully scanned</strong>, and the report states the sample</li></ul>
-<p>size and confidence.</p>
+<ul><li><strong>Every</strong> Redis call is wrapped with a timeout (<code>--socket-timeout</code>, default 5s).</li><li><strong>Credentials are redacted</strong> from logs, reports, and the rendered target string. A password in a URL becomes <code>***</code>. <code>RedisTarget</code> stores only <em>whether</em> a password exists; the value is excluded from serialization entirely.</li><li><strong>ACL output is aggressively redacted</strong> — password hashes (<code>#...</code>) and inline passwords (<code>&gt;...</code>) are masked before anything is stored or displayed.</li><li><strong>Slowlog arguments are redacted</strong> — <code>AUTH</code>/<code>HELLO</code> arguments and any high-entropy token are replaced with <code>***</code>.</li><li>The keyspace is <strong>sampled, not fully scanned</strong>, and the report states the sample size and confidence.</li></ul>
+<h2 id="least-privilege-user">Least-privilege user<a class="anchor" href="#least-privilege-user">#</a></h2>
+<p>Don&#x27;t give the tool an admin account. This ACL user (Redis 7 or newer) can run a full <code>analyze</code> and nothing that writes:</p>
+<pre><code class="language-text">ACL SETUSER doctor on &gt;CHANGE_ME ~* resetchannels -@all
+  +ping +info +dbsize +scan +type +ttl +memory|usage
+  +strlen +llen +scard +zcard +hlen +xlen +xinfo
+  +config|get +client|list +client|setinfo +slowlog|get +slowlog|len
+  +latency|latest +latency|doctor +function|list +function|stats
+  +acl|list +acl|whoami</code></pre>
+<p>Enter it as one line. <code>+config|get</code> and <code>+acl|list</code> let the user read the server&#x27;s configuration and the hashed passwords in its ACLs; without them the <code>config</code> and <code>security</code> checks are partly skipped.</p>
+<p>Add these only for what you use:</p>
+<div class="table-wrap"><table><thead><tr><th>For</th><th>Add</th></tr></thead><tbody><tr><td>Explore previews</td><td><code>+hscan +sscan +zscan +xrange +getrange +lindex +object|encoding</code></td></tr><tr><td>Explore with <strong>Read full values</strong></td><td><code>+get +hgetall +smembers +lrange +zrange</code></td></tr><tr><td><code>analyze-cluster</code></td><td><code>+cluster|info +cluster|nodes</code></td></tr></tbody></table></div>
+<pre><code class="language-bash">export REDIS_DOCTOR_USERNAME=doctor REDIS_DOCTOR_PASSWORD=...
+redis-doctor analyze redis://localhost:6379</code></pre>
 <h2 id="how-it-is-enforced">How it is enforced<a class="anchor" href="#how-it-is-enforced">#</a></h2>
 <p>The connection wrapper (<code>SafeRedis</code>) routes every command — including pipelined batches — through <code>safety.check_command(...)</code> first. Analyzers receive this wrapper, never a raw client, so the policy cannot be bypassed.</p>
 <pre><code class="language-text">analyzer ──► SafeRedis.execute(&quot;CONFIG&quot;, &quot;GET&quot;, &quot;maxmemory&quot;)
@@ -86,10 +93,10 @@
                      └─► safety.check_command(&quot;CONFIG&quot;, &quot;GET&quot;, ...) ──► allowed
                      └─► safety.check_command(&quot;CONFIG&quot;, &quot;SET&quot;, ...) ──► UnsafeCommandError</code></pre>
 <h2 id="privacy">Privacy<a class="anchor" href="#privacy">#</a></h2>
-<p>No telemetry. Nothing leaves the machine. The tool works fully offline / air-gapped, and the web dashboard binds to <code>127.0.0.1</code> by default.</p>
+<p>No telemetry. Nothing leaves the machine unless you configure <a href="configuration.html#notifications">notifications</a>. The tool works fully offline / air-gapped, and the web dashboard binds to <code>127.0.0.1</code> by default.</p>
 <div class="pager">
 <a class="prev" href="output-and-exit-codes.html">← Output formats &amp; exit codes</a>
-<a class="next" href="guides/explore.html">Explore →</a>
+<a class="next" href="troubleshooting.html">Troubleshooting →</a>
 </div>
 <footer>Built from docs/md by docs/tools/converter.py</footer>
 </article></main>

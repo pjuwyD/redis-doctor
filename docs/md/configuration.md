@@ -7,7 +7,8 @@ Redis Doctor reads settings from, in increasing order of precedence:
 3. **Environment variables**
 4. **CLI flags**
 
-A flag always wins over the file; the file always wins over the defaults.
+A flag always wins over the file; the file always wins over the defaults. Unknown keys
+are ignored without a warning, so check the spelling if a setting has no effect.
 
 ## Environment variables
 
@@ -17,15 +18,15 @@ A flag always wins over the file; the file always wins over the defaults.
 | `REDIS_DOCTOR_USERNAME` | username used if `--username` is not given |
 | `REDIS_DOCTOR_CONFIG` | path to a config file if `--config` is not given |
 
+The username and password variables apply to targets given on the command line. Fleet
+files and the web dashboard take credentials from the URL only.
+
 SMTP settings for the email notifier are also read from the environment:
 `REDIS_DOCTOR_SMTP_HOST`, `REDIS_DOCTOR_SMTP_PORT`, `REDIS_DOCTOR_SMTP_FROM`.
 
 ## Full config file schema
 
 ```yaml
-connection:
-  timeout_seconds: 5
-
 scan:
   sample_size: 10000        # max keys to sample
   count: 1000               # COUNT hint per SCAN iteration
@@ -41,6 +42,7 @@ thresholds:
   idle_client_warning_count: 100
   idle_client_critical_count: 500
   blocked_client_warning: 1
+  blocked_client_critical: 100
   big_key_mb: 10
   huge_key_mb: 100
   large_collection: 10000
@@ -51,6 +53,9 @@ thresholds:
   slowlog_max_entries: 128
   replica_lag_warning_seconds: 30
   replica_lag_critical_seconds: 120
+  cached_scripts_warning: 1000
+  scripts_memory_warning_mb: 50
+  eval_inline_warning: 5
 
 ttl_expectations:
   - pattern: "session:*"
@@ -67,11 +72,8 @@ rules:                      # per-rule overrides / disabling
     enabled: true
     warning_pct: 80
     critical_pct: 90
-  clients.idle_many:
-    enabled: true
-    idle_seconds: 3600
-    warning_count: 100
-    critical_count: 500
+  server.recent_restart:
+    enabled: false
 
 ignore:
   keys:
@@ -114,15 +116,15 @@ limit is hit (`sample_size` reached or `max_seconds` elapsed). The report always
 states how many keys were scanned, the estimated total, and a confidence level.
 See the [keyspace sampler internals](developer/collectors.md#keyspace-sampler).
 
-These can also be set per-run as flags on `analyze` and `scan-keys`:
-`--sample-size`, `--scan-count`, `--max-scan-seconds`, `--prefix-depth`,
-`--prefix-separators`.
+[`scan-keys`](commands/scan-keys.md) also takes these as flags: `--sample-size`,
+`--scan-count`, `--max-scan-seconds`, `--prefix-depth` and `--prefix-separators`.
+For `analyze`, set them in the config file.
 
 ## Thresholds
 
-Every analyzer reads its thresholds from configuration rather than hardcoding
-them. The `thresholds:` block sets global defaults; a `rules:` entry can override
-specific values for one finding ID (see below).
+The `thresholds:` block holds every limit you can change. The
+[findings catalog](findings-catalog.md) shows which finding uses which one. Limits
+listed there as plain numbers are fixed.
 
 ## TTL expectations
 
@@ -131,11 +133,14 @@ specific values for one finding ID (see below).
 `max_ttl_seconds` that is exceeded produces `ttl.excessive_ttl`. Patterns use glob
 syntax (`session:*`).
 
+Keys named like locks, sessions, tokens or caches are checked without any setup. Other
+patterns are reported as `ttl.sessions_without_ttl`, together with session keys.
+
 ## Rules: enable, disable, override
 
 The shipped rule pack (`rules/default.yml`) lists every finding ID with its
-default `enabled` state and thresholds. Your `rules:` block overrides any field
-per rule ID. To turn a rule off:
+default `enabled` state. Your `rules:` block overrides it per rule ID. To turn a rule
+off:
 
 ```yaml
 rules:
@@ -143,13 +148,17 @@ rules:
     enabled: false
 ```
 
-To raise a threshold for one rule only:
+Three rules also take their own limits here, which win over `thresholds:`:
 
 ```yaml
 rules:
   memory.high_usage:
     warning_pct: 70
     critical_pct: 85
+  memory.high_usage_noeviction:
+    usage_pct: 80
+  memory.high_fragmentation:
+    warning_ratio: 2.0
 ```
 
 A finding is emitted only if its rule is enabled **and** its ID is not in
@@ -164,6 +173,25 @@ ignore:
   rules:                    # finding IDs that are never emitted
     - "security.default_user"
 ```
+
+## Notifications
+
+Set any of these under `notify:` and a run sends a message when it has findings at or
+above `fail_on` (`warning` if `fail_on` is `none`):
+
+| Key | Sends |
+|---|---|
+| `slack_webhook_url` | score, counts and the top critical and warning titles to a Slack incoming webhook |
+| `webhook_url` | the full JSON report, as a POST |
+| `email` | a message to this address, through the SMTP server from the environment (default `localhost:25`, no login or TLS) |
+
+A channel that fails is logged and doesn't stop the run or the other channels. Reports
+contain key names and client addresses, so only send them somewhere you trust.
+
+## History
+
+With `history.enabled: true`, runs from the command line are saved to the same database
+the [web dashboard](guides/gui.md) reads. Runs started in the dashboard are always saved.
 
 ## Output and CI
 

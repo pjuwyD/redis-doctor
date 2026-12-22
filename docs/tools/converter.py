@@ -47,6 +47,7 @@ NAV: list[tuple[str, list[str]]] = [
             "findings-catalog.md",
             "output-and-exit-codes.md",
             "safety.md",
+            "troubleshooting.md",
         ],
     ),
     ("Guides", ["guides/explore.md", "guides/tui.md", "guides/gui.md", "guides/ci.md"]),
@@ -72,6 +73,7 @@ body { margin:0; font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans
        color: var(--fg); background: var(--bg); line-height: 1.6; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
+main img { max-width: 100%; border-radius: 10px; }
 .layout { display: flex; min-height: 100vh; }
 nav.side { width: 270px; background: var(--side); color: var(--side-fg);
            padding: 1.2rem 1rem; flex-shrink: 0; overflow-y: auto;
@@ -206,7 +208,13 @@ def inline(text: str) -> str:
     # 2. escape the rest
     text = html.escape(text)
 
-    # 3. links [text](url)
+    # 3. images ![alt](src), then links [text](url)
+    def image_sub(m: re.Match) -> str:
+        alt, src = m.group(1), html.escape(m.group(2), quote=True)
+        return stash(f'<img src="{src}" alt="{alt}">')
+
+    text = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", image_sub, text)
+
     def link_sub(m: re.Match) -> str:
         label, url = m.group(1), m.group(2)
         return f'<a href="{html.escape(rewrite_link(url), quote=True)}">{label}</a>'
@@ -232,7 +240,7 @@ def split_row(line: str) -> list[str]:
         line = line[1:]
     if line.endswith("|"):
         line = line[:-1]
-    return [c.strip() for c in line.split("|")]
+    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line)]
 
 
 # --- block parser ---------------------------------------------------------
@@ -319,6 +327,10 @@ def render_body(md: str) -> tuple[str, list[tuple[int, str, str]]]:
                     continue
                 block.append(lines[i])
                 i += 1
+                # indented wrapped lines belong to the item above
+                while i < n and re.match(r"^\s+(?!([-*]|\d+\.)\s)\S", lines[i]):
+                    block[-1] += " " + lines[i].strip()
+                    i += 1
             out.append(render_list(block))
             continue
 
@@ -460,6 +472,9 @@ def build(src: Path, out: Path, clean: bool = False) -> int:
 
     (out / "assets").mkdir(exist_ok=True)
     (out / "assets" / "styles.css").write_text(CSS, encoding="utf-8")
+
+    if (src / "images").is_dir():
+        shutil.copytree(src / "images", out / "images", dirs_exist_ok=True)
 
     for rel in order:
         body, _headings = render_body(sources[rel])

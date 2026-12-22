@@ -36,7 +36,7 @@ In the GUI, the category chart shows only categories that have findings (a wall 
 {
   "target": "redis://localhost:6379/0",
   "generated_at": "2026-06-16T15:42:10+02:00",
-  "redis_doctor_version": "1.0.0",
+  "redis_doctor_version": "1.1.1",
   "health_score": 72,
   "category_scores": { "memory": 60, "clients": 80, "streams": 40 },
   "summary": { "critical": 2, "warning": 7, "info": 11 },
@@ -53,6 +53,7 @@ In the GUI, the category chart shows only categories that have findings (a wall 
       "suggested_fixes": ["Increase maxmemory", "Add TTLs", "Use a suitable eviction policy"]
     }
   ],
+  "suppressed": [],
   "skipped": [],
   "stats": { }
 }
@@ -106,6 +107,9 @@ acknowledged for a window without breaking a CI gate.
 
 This is the contract CI relies on — see [CI integration](guides/ci.md).
 
+[Fleet runs](commands/analyze.md#fleet-mode) are the exception: they exit `0` whatever
+was found.
+
 ## Skipped modules
 
 When a command is unavailable (ACL restriction, old version, missing module) the
@@ -117,3 +121,6 @@ Skipped:
 - config_values: user lacks permission for config_values
 - keyspace: MEMORY USAGE skipped for 14 keys: keys expired during scan
 ```
+
+Skipped modules can't report problems, so a run with many of them scores higher than it
+should. [Safety](safety.md#least-privilege-user) lists the permissions a full run needs.

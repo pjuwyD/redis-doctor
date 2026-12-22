@@ -64,7 +64,7 @@ def _score_style(score: int) -> str:
 
 
 def render(report: Report, console: Console | None = None) -> None:
-    console = console or Console()
+    console = console or Console(emoji=False)
     s = report.server
 
     header = Text()
@@ -119,7 +119,7 @@ def render(report: Report, console: Console | None = None) -> None:
 
 def render_overview(report: Report, console: Console | None = None) -> None:
     """At-a-glance totals shared with the TUI and GUI."""
-    console = console or Console()
+    console = console or Console(emoji=False)
     table = overview_table(report.stats.get("overview"))
     if table is not None:
         console.print(table)
@@ -207,7 +207,7 @@ def overview_table(ov: dict | None) -> Table | None:
 
 def render_keyspace(report: Report, console: Console | None = None) -> None:
     """Print prefix-by-count and prefix-by-memory tables + sampling metadata."""
-    console = console or Console()
+    console = console or Console(emoji=False)
     ks = report.stats.get("keyspace")
     if not ks:
         return
@@ -260,7 +260,7 @@ def render_keyspace(report: Report, console: Console | None = None) -> None:
 
 
 def render_clients(report: Report, console: Console | None = None) -> None:
-    console = console or Console()
+    console = console or Console(emoji=False)
     c = report.stats.get("clients")
     if not c:
         return
@@ -277,7 +277,7 @@ def render_clients(report: Report, console: Console | None = None) -> None:
 
 
 def render_streams(report: Report, console: Console | None = None) -> None:
-    console = console or Console()
+    console = console or Console(emoji=False)
     streams = report.stats.get("streams")
     if not streams:
         return
@@ -304,7 +304,7 @@ def render_streams(report: Report, console: Console | None = None) -> None:
 
 
 def render_sentinel(report: Report, console: Console | None = None) -> None:
-    console = console or Console()
+    console = console or Console(emoji=False)
     s = report.stats.get("sentinel")
     if not s:
         return
@@ -321,7 +321,7 @@ def render_sentinel(report: Report, console: Console | None = None) -> None:
 
 
 def render_cluster(report: Report, console: Console | None = None) -> None:
-    console = console or Console()
+    console = console or Console(emoji=False)
     c = report.stats.get("cluster")
     if not c:
         return

@@ -40,6 +40,7 @@
 <li><a href="../findings-catalog.html">Findings catalog</a></li>
 <li><a href="../output-and-exit-codes.html">Output formats &amp; exit codes</a></li>
 <li><a href="../safety.html">Safety guardrails</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
 </ul>
 <div class="sect">Guides</div><ul>
 <li><a href="../guides/explore.html">Explore</a></li>
@@ -62,10 +63,7 @@
 <p>Compare two saved JSON reports and show what changed. Does not connect to Redis.</p>
 <pre><code class="language-bash">redis-doctor diff &lt;before.json&gt; &lt;after.json&gt; [--format terminal|json] [--output &lt;path&gt;]</code></pre>
 <h2 id="what-it-computes">What it computes<a class="anchor" href="#what-it-computes">#</a></h2>
-<ul><li>Findings <strong>added</strong>, <strong>removed</strong>, and <strong>unchanged</strong>, matched by finding <code>id</code> plus</li></ul>
-<p>the primary <code>affected</code> key.</p>
-<ul><li>Health-score delta and per-category deltas.</li><li>Key metric deltas: used memory, total keys, per-prefix key counts, per-stream</li></ul>
-<p>length, and idle client count.</p>
+<ul><li>Findings <strong>added</strong>, <strong>removed</strong>, and <strong>unchanged</strong>, matched by finding <code>id</code> plus the primary <code>affected</code> key.</li><li>Health-score delta and per-category deltas.</li><li>Key metric deltas: used memory, total keys, per-prefix key counts, per-stream length, and idle client count.</li></ul>
 <h2 id="example">Example<a class="anchor" href="#example">#</a></h2>
 <pre><code class="language-bash">redis-doctor diff before.json after.json</code></pre>
 <pre><code class="language-text">Since previous report:
@@ -73,7 +71,7 @@
 - memory changed by +38% (+1240000 bytes)
 - total keys changed by +84000
 - idle clients 44 -&gt; 426
-- stream shop:orders.stream grew by +122000 entries
+- stream shop:orders.stream changed by +122000 entries
 - 2 new finding(s): clients.idle_many, streams.pending_high
 - 1 resolved finding(s): server.recent_restart</code></pre>
 <p><code>--format json</code> emits the structured <code>Diff</code> object (added/removed/unchanged lists, score and metric deltas) for automation. The same computation backs the web dashboard&#x27;s Diff view — see <a href="../guides/gui.html">the GUI guide</a>.</p>

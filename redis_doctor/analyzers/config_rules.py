@@ -106,9 +106,7 @@ class ConfigAnalyzer(Analyzer):
                 )
 
         # A setting the server does not report is unknown, not disabled.
-        if "tcp-keepalive" in values and (
-            keepalive == 0 or keepalive > KEEPALIVE_HIGH_SECONDS
-        ):
+        if "tcp-keepalive" in values and (keepalive == 0 or keepalive > KEEPALIVE_HIGH_SECONDS):
             findings.append(
                 Finding(
                     id="config.tcp_keepalive_bad",

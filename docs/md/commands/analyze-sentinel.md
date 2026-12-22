@@ -14,12 +14,14 @@ redis-doctor analyze-sentinel \
 ```text
 --sentinel-node host:port    (repeatable, required)
 --master-name <name>         (required)
---password <redis-password>
---sentinel-password <sentinel-password>
+--sentinel-password <password>   (if the Sentinels need one)
 --format terminal|markdown|json   --output <path>
 --fail-on none|warning|critical   --no-fail
 --config <file>
 ```
+
+It connects to the Sentinel nodes only, not to Redis itself, and without TLS or an ACL
+username.
 
 ## What it checks
 

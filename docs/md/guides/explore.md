@@ -20,21 +20,21 @@ locked.
 
 Open `serve` ([web dashboard](gui.md)) and choose **Explore**:
 
-1. Enter a target and an optional `MATCH` pattern (e.g. `session:*`), then **Scan**.
-   Listing uses `SCAN` — never `KEYS`.
+1. Enter the target at the top and, if you like, a pattern (e.g. `session:*`), then
+   **Scan**. Listing uses `SCAN` — never `KEYS`.
 2. Click any key to see its metadata and a **bounded preview** (e.g. the first 25
    hash fields, a 4 KB slice of a string, a list's head and tail).
-3. To see whole values, tick **🔒 full reads locked** to unlock it
-   (**🔓 full reads UNLOCKED**). Subsequent key opens read the full value.
+3. To see whole values, tick **Read full values**. Keys you open after that show the full
+   value.
 4. **Load more** pages through the keyspace.
 
-Even when unlocked, full reads are **capped** (`FULL_MAX_ELEMENTS` elements; a full
-string `GET` is refused above ~1 MB) so an unlock cannot pull an unbounded payload
+Even when unlocked, full reads are **capped** (1,000 elements; a full string
+`GET` is refused above 1 MB) so an unlock cannot pull an unbounded payload
 or stall the server.
 
 ## Scripts & Functions
 
-The **Scripts & Functions** button shows the server's scripting state. Note that
+The **Scripts & functions** button shows the server's scripting state. Note that
 the **legacy script cache and Functions are two separate subsystems**: the cached
 count and the number of Function libraries are unrelated and will usually differ.
 
@@ -48,8 +48,8 @@ count and the number of Function libraries are unrelated and will usually differ
   the slowlog happened to capture. This works even on Redis without FUNCTION
   support.
 - **Functions** (Redis 7.0+) — each registered library with its functions and
-  flags. The **source code** is shown only when you **unlock** (🔓), the same lock
-  as full value reads; locked, you see names and flags but no code. The unlock is
+  flags. The **source code** is shown only when **Read full values** is
+  ticked; locked, you see names and flags but no code. The unlock is
   enforced server-side (`FUNCTION LIST WITHCODE` is only issued on an unlocked
   connection).
 

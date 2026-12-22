@@ -40,6 +40,7 @@
 <li><a href="../findings-catalog.html">Findings catalog</a></li>
 <li><a href="../output-and-exit-codes.html">Output formats &amp; exit codes</a></li>
 <li><a href="../safety.html">Safety guardrails</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
 </ul>
 <div class="sect">Guides</div><ul>
 <li><a href="../guides/explore.html">Explore</a></li>
@@ -76,7 +77,8 @@ redis-doctor suppress add memory.high_fragmentation --for 7d
 redis-doctor suppress add bigkey.big_memory --affected user:profile:123 --for 48h
 
 # Scope to a single instance (by its redacted target)
-redis-doctor suppress add config.no_persistence --target redis://cache-1:6379/0</code></pre>
+redis-doctor suppress add persistence.none_enabled --target redis://cache-1:6379/0</code></pre>
+<p>All three subcommands accept <code>--config</code>, to use the <code>suppress.path</code> set there.</p>
 <p>Durations: <code>30m</code>, <code>24h</code>, <code>7d</code>, <code>2w</code>, <code>3600s</code>.</p>
 <p>Matching: a finding is muted when its <code>id</code> equals the suppression&#x27;s, and (if set) its <code>--affected</code> matches one of the finding&#x27;s affected items and its <code>--target</code> matches the report&#x27;s redacted target.</p>
 <h2 id="list">list<a class="anchor" href="#list">#</a></h2>
@@ -87,7 +89,7 @@ redis-doctor suppress list --all    # include expired</code></pre>
 <h2 id="in-a-run">In a run<a class="anchor" href="#in-a-run">#</a></h2>
 <p>Active suppressions are applied automatically on every <code>analyze</code> (unless <code>suppress.enabled</code> is false). The terminal/JSON report lists muted findings separately so they stay visible:</p>
 <pre><code class="language-text">Suppressed: 1 finding(s) muted (not scored): server.blocked_clients</code></pre>
-<p>In the web dashboard, each finding has a <strong>mute 24h</strong> button, and the <strong>Suppressions</strong> tab lists and manages them.</p>
+<p>In the web dashboard, each finding has a <strong>Mute 24h</strong> button, and the <strong>Muted</strong> view lists and manages them.</p>
 <div class="pager">
 <a class="prev" href="diff.html">← diff</a>
 <a class="next" href="../configuration.html">Configuration →</a>

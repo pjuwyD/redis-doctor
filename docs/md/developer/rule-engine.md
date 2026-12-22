@@ -55,9 +55,9 @@ rule = ctx.rules.get("memory.high_usage")
 warning_pct = rule.get("warning_pct", ctx.config.thresholds.memory_warning_pct)
 ```
 
-Today `memory.high_usage` demonstrates this; most analyzers use the global
-`thresholds:` block, which is sufficient for the majority of tuning. Wiring more
-per-rule overrides is a safe, mechanical change if you need them.
+Only `memory.high_usage`, `memory.high_usage_noeviction` and
+`memory.high_fragmentation` do this today. All other analyzers use the global
+`thresholds:` block, so limits set under `rules:` for them have no effect.
 
 ## Adding a new rule
 

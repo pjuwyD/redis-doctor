@@ -40,6 +40,7 @@
 <li><a href="../findings-catalog.html">Findings catalog</a></li>
 <li><a href="../output-and-exit-codes.html">Output formats &amp; exit codes</a></li>
 <li><a href="../safety.html">Safety guardrails</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
 </ul>
 <div class="sect">Guides</div><ul>
 <li><a href="../guides/explore.html">Explore</a></li>
@@ -105,8 +106,7 @@ class PubSubAnalyzer(Analyzer):
 <pre><code class="language-python">ModuleSpec(&quot;pubsub&quot;, PubSubCollector(), PubSubAnalyzer()),</code></pre>
 <p>If your analyzer reuses another module&#x27;s data (like the keyspace sample), pass <code>None</code> for the collector and add an entry to <code>_DEPENDENCIES</code>.</p>
 <h2 id="5-rule-pack-docs-tests">5. Rule pack + docs + tests<a class="anchor" href="#5-rule-pack-docs-tests">#</a></h2>
-<ul><li>Add <code>pubsub.many_channels: { enabled: true }</code> to <code>rules/default.yml</code>.</li><li>Document the ID in the <a href="../findings-catalog.html">findings catalog</a>.</li><li>Add a unit test (synthetic <code>ctx.collected</code>) asserting the ID and severity, and —</li></ul>
-<p>ideally — an integration check against a seeded real Redis. See <a href="testing.html">Testing</a>.</p>
+<ul><li>Add <code>pubsub.many_channels: { enabled: true }</code> to <code>rules/default.yml</code>.</li><li>Document the ID in the <a href="../findings-catalog.html">findings catalog</a>.</li><li>Add a unit test (synthetic <code>ctx.collected</code>) asserting the ID and severity, and — ideally — an integration check against a seeded real Redis. See <a href="testing.html">Testing</a>.</li></ul>
 <h2 id="reinstall-after-adding-files">Reinstall after adding files<a class="anchor" href="#reinstall-after-adding-files">#</a></h2>
 <p>The editable install caches the module list, so after adding new files run:</p>
 <pre><code class="language-bash">pip install -e &quot;.[dev]&quot;</code></pre>

@@ -40,6 +40,7 @@
 <li><a href="../findings-catalog.html">Findings catalog</a></li>
 <li><a href="../output-and-exit-codes.html">Output formats &amp; exit codes</a></li>
 <li><a href="../safety.html">Safety guardrails</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
 </ul>
 <div class="sect">Guides</div><ul>
 <li><a href="../guides/explore.html">Explore</a></li>
@@ -64,10 +65,7 @@ pytest -q
 ruff check redis_doctor tests
 ruff format --check redis_doctor tests</code></pre>
 <h2 id="layout">Layout<a class="anchor" href="#layout">#</a></h2>
-<ul><li><code>tests/unit/</code> — fast tests using <strong>fakeredis</strong> and synthetic data.</li><li><code>tests/integration/</code> — tests that need a real Redis (skipped gracefully when</li></ul>
-<p>none is reachable).</p>
-<ul><li><code>tests/conftest.py</code> — fixtures: <code>fake_redis</code>, <code>safe_fake</code> (a <code>SafeRedis</code> over</li></ul>
-<p>fakeredis), and <code>real_redis_url</code> (skips if <code>REDIS_DOCTOR_TEST_URL</code>, default <code>redis://redis:6379</code>, is unreachable).</p>
+<ul><li><code>tests/unit/</code> — fast tests using <strong>fakeredis</strong> and synthetic data.</li><li><code>tests/integration/</code> — tests that need a real Redis (skipped gracefully when none is reachable).</li><li><code>tests/conftest.py</code> — fixtures: <code>fake_redis</code>, <code>safe_fake</code> (a <code>SafeRedis</code> over fakeredis), and <code>real_redis_url</code> (skips if <code>REDIS_DOCTOR_TEST_URL</code>, default <code>redis://redis:6379</code>, is unreachable).</li></ul>
 <h2 id="how-analyzers-are-tested">How analyzers are tested<a class="anchor" href="#how-analyzers-are-tested">#</a></h2>
 <p>Build a <code>RunContext</code>, drop synthetic data into <code>ctx.collected</code>, call the analyzer, and assert on finding IDs and severities:</p>
 <pre><code class="language-python">def test_locks_without_ttl(safe_fake):
@@ -80,11 +78,7 @@ ruff format --check redis_doctor tests</code></pre>
     assert ids[&quot;ttl.locks_without_ttl&quot;].severity == Severity.CRITICAL</code></pre>
 <p>This mirrors the spec&#x27;s seeded-state approach: for each known-bad state, assert the exact finding IDs at the right severity, and that unrelated findings are absent.</p>
 <h2 id="what-the-suite-guarantees">What the suite guarantees<a class="anchor" href="#what-the-suite-guarantees">#</a></h2>
-<ul><li><strong>Finding-ID assertions</strong> for every analyzer.</li><li><strong>Safety</strong>: <code>KEYS</code>/<code>MONITOR</code> blocked, write commands blocked, <code>SafeRedis.pipe</code></li></ul>
-<p>guarded.</p>
-<ul><li><strong>Output contract</strong>: JSON validates against the <code>Report</code> model; exit codes match</li></ul>
-<p>the <a href="../output-and-exit-codes.html#exit-codes">contract</a> for each <code>--fail-on</code>; secrets never appear in any output.</p>
-<ul><li><strong>TUI</strong>: mounts headlessly (Textual pilot), panels render, key bindings work.</li><li><strong>GUI</strong>: API endpoints via FastAPI <code>TestClient</code>; PDF renders a real <code>%PDF</code>.</li></ul>
+<ul><li><strong>Finding-ID assertions</strong> for every analyzer.</li><li><strong>Safety</strong>: <code>KEYS</code>/<code>MONITOR</code> blocked, write commands blocked, <code>SafeRedis.pipe</code> guarded.</li><li><strong>Output contract</strong>: JSON validates against the <code>Report</code> model; exit codes match the <a href="../output-and-exit-codes.html#exit-codes">contract</a> for each <code>--fail-on</code>; secrets never appear in any output.</li><li><strong>TUI</strong>: mounts headlessly (Textual pilot), panels render, key bindings work.</li><li><strong>GUI</strong>: API endpoints via FastAPI <code>TestClient</code>; PDF renders a real <code>%PDF</code>.</li></ul>
 <h2 id="coverage-gate">Coverage gate<a class="anchor" href="#coverage-gate">#</a></h2>
 <p>Core modules — <code>pipeline</code>, <code>scoring</code>, <code>rule_engine</code>, <code>connection</code>, <code>safety</code>, and every analyzer — are held at <strong>≥85%</strong>. Check it:</p>
 <pre><code class="language-bash">pytest -q --cov=redis_doctor --cov-report=term-missing</code></pre>

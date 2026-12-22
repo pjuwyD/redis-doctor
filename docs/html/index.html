@@ -40,6 +40,7 @@
 <li><a href="findings-catalog.html">Findings catalog</a></li>
 <li><a href="output-and-exit-codes.html">Output formats &amp; exit codes</a></li>
 <li><a href="safety.html">Safety guardrails</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
 </ul>
 <div class="sect">Guides</div><ul>
 <li><a href="guides/explore.html">Explore</a></li>
@@ -63,24 +64,29 @@
 <ol><li>What is wrong?</li><li>Why is it risky?</li><li>How bad is it? (severity + evidence)</li><li>How do I verify it? (suggested checks)</li><li>How do I fix it? (suggested fixes)</li></ol>
 <p>Redis Doctor is <strong>not</strong> a data browser. It is a read-only production diagnostic tool. It never runs a command that writes, deletes, mutates config, or kills clients, and <code>KEYS</code>/<code>MONITOR</code> are blocked unconditionally. See <a href="safety.html">Safety</a>.</p>
 <pre><code class="language-bash">redis-doctor analyze redis://localhost:6379</code></pre>
-<pre><code class="language-text">Redis health score: 72/100
+<pre><code class="language-text">5 critical  8 warning  3 info
 
-Critical:
-- 1.2M keys without TTL under prefix session:*
-- Stream shop:orders.stream has 380k pending messages
-- 426 idle clients older than 1h
-- maxmemory-policy is noeviction while memory usage is 91%</code></pre>
+Critical findings:
+  [TTL] ttl.locks_without_ttl — 100% of lock:* keys have no TTL
+    Evidence: no_ttl=12, total_in_category=12, share=1.0
+    Impact: Locks without a TTL can deadlock workflows permanently if a holder dies.
+    Checks: redis-cli TTL &lt;key&gt;
+    Fixes: Set an appropriate EXPIRE/SETEX on these keys; Ensure code paths that create them set a TTL
+  [STREAMS] streams.pending_high — Group order-workers on shop:orders has 15,000 pending messages
+  ...</code></pre>
 <h2 id="documentation-map">Documentation map<a class="anchor" href="#documentation-map">#</a></h2>
 <h3 id="start-here">Start here<a class="anchor" href="#start-here">#</a></h3>
 <ul><li><a href="getting-started.html">Getting started</a> — install and run your first diagnosis.</li><li><a href="installation.html">Installation</a> — pip, pipx, Docker, standalone binary, extras.</li><li><a href="examples.html">Examples</a> — real commands with real output.</li></ul>
 <h3 id="reference">Reference<a class="anchor" href="#reference">#</a></h3>
-<ul><li><a href="commands/index.html">Commands</a> — every subcommand and its flags.</li><li><a href="configuration.html">Configuration</a> — the YAML file, env vars, precedence.</li><li><a href="findings-catalog.html">Findings catalog</a> — every finding ID, severity, trigger.</li><li><a href="output-and-exit-codes.html">Output formats &amp; exit codes</a> — terminal/JSON/markdown/PDF, CI contract.</li><li><a href="safety.html">Safety guardrails</a> — what the tool will and will not do.</li></ul>
+<ul><li><a href="commands/index.html">Commands</a> — every subcommand and its flags.</li><li><a href="configuration.html">Configuration</a> — the YAML file, env vars, precedence.</li><li><a href="findings-catalog.html">Findings catalog</a> — every finding ID, severity, trigger.</li><li><a href="output-and-exit-codes.html">Output formats &amp; exit codes</a> — terminal/JSON/markdown/PDF, CI contract.</li><li><a href="safety.html">Safety guardrails</a> — what the tool will and will not do, and the Redis permissions it needs.</li><li><a href="troubleshooting.html">Troubleshooting</a> — connection errors, skipped modules, missing PDF export.</li></ul>
 <h3 id="guides">Guides<a class="anchor" href="#guides">#</a></h3>
 <ul><li><a href="guides/explore.html">Explore</a> — browse keys read-only, with a lock for full values.</li><li><a href="guides/tui.html">Terminal UI</a> — the interactive <code>tui</code>.</li><li><a href="guides/gui.html">Web dashboard</a> — the local <code>serve</code> GUI + JSON API.</li><li><a href="guides/ci.html">CI integration</a> — GitHub Actions, GitLab CI, Kubernetes CronJob.</li></ul>
 <h3 id="developer">Developer<a class="anchor" href="#developer">#</a></h3>
 <ul><li><a href="developer/architecture.html">Architecture</a> — pipeline, models, scoring.</li><li><a href="developer/collectors.html">Collectors</a> and <a href="developer/analyzers.html">Analyzers</a>.</li><li><a href="developer/rule-engine.html">Rule engine</a> — thresholds, enable/ignore.</li><li><a href="developer/adding-a-module.html">Adding a module</a> — end-to-end recipe.</li><li><a href="developer/testing.html">Testing</a> — unit + integration, the coverage gate.</li></ul>
+<h2 id="supported-servers">Supported servers<a class="anchor" href="#supported-servers">#</a></h2>
+<p>Any server that speaks the Redis protocol. Tested with Redis 6.2, 7.4 and 8.12, Valkey 8 and Dragonfly 1.37. A command the server doesn&#x27;t have, or doesn&#x27;t allow, is listed as <a href="output-and-exit-codes.html#skipped-modules">skipped</a> and the rest still runs.</p>
 <h2 id="what-it-diagnoses">What it diagnoses<a class="anchor" href="#what-it-diagnoses">#</a></h2>
-<div class="table-wrap"><table><thead><tr><th>Area</th><th>Examples of what it catches</th></tr></thead><tbody><tr><td>Memory</td><td>high usage, <code>noeviction</code> near the limit, fragmentation</td></tr><tr><td>Keyspace</td><td>dominant prefixes, very large key counts, no-TTL share</td></tr><tr><td>TTL</td><td>locks/sessions/tokens without TTL, inconsistent TTLs</td></tr><tr><td>Big keys</td><td>huge strings, oversized collections</td></tr><tr><td>Streams</td><td>high pending, idle consumers, no consumers, lag</td></tr><tr><td>Clients</td><td>near maxclients, blocked, idle, unnamed, output buffers</td></tr><tr><td>Slowlog</td><td>dangerous O(N) commands, repeated slow patterns</td></tr><tr><td>Config</td><td>no maxmemory, risky eviction, <code>timeout=0</code>, no persistence</td></tr><tr><td>Persistence</td><td>failed RDB/AOF, loading, stale last-save</td></tr><tr><td>Replication</td><td>link down, lag, writable replica</td></tr><tr><td>Security</td><td>no auth, default user, protected-mode off</td></tr><tr><td>Sentinel</td><td>under-quorum, master disagreement, replica lag</td></tr><tr><td>Cluster</td><td>uncovered slots, failed nodes, imbalance</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Area</th><th>Examples of what it catches</th></tr></thead><tbody><tr><td>Memory</td><td>high usage, <code>noeviction</code> near the limit, fragmentation</td></tr><tr><td>Keyspace</td><td>dominant prefixes, very large key counts, no-TTL share</td></tr><tr><td>TTL</td><td>locks/sessions/tokens without TTL, inconsistent TTLs</td></tr><tr><td>Big keys</td><td>huge strings, oversized collections</td></tr><tr><td>Streams</td><td>high pending, idle consumers, no consumers, lag</td></tr><tr><td>Server</td><td>near maxclients, blocked clients, evictions, old version</td></tr><tr><td>Clients</td><td>idle, unnamed, output buffers, many from one IP</td></tr><tr><td>Slowlog</td><td>dangerous O(N) commands, repeated slow patterns</td></tr><tr><td>Scripting</td><td>cached script growth, repeated inline <code>EVAL</code>, long-running scripts</td></tr><tr><td>Latency</td><td>spikes, slow fork, slow AOF fsync</td></tr><tr><td>Config</td><td>no maxmemory, risky eviction, <code>timeout=0</code>, slowlog off</td></tr><tr><td>Persistence</td><td>none enabled, failed RDB/AOF, loading, stale last-save</td></tr><tr><td>Replication</td><td>link down, lag, writable replica</td></tr><tr><td>Security</td><td>no auth, default user, protected-mode off</td></tr><tr><td>Sentinel</td><td>under-quorum, master disagreement, replica lag</td></tr><tr><td>Cluster</td><td>uncovered slots, failed nodes, imbalance</td></tr></tbody></table></div>
 <div class="pager">
 <a class="next" href="getting-started.html">Getting started →</a>
 </div>

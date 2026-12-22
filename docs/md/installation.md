@@ -13,12 +13,16 @@ pip install redis-doctor       # into the current environment
 
 The console entry point is `redis-doctor` (also runnable as `python -m redis_doctor`).
 
+Upgrade with `pipx upgrade redis-doctor` or `pip install -U redis-doctor`.
+`redis-doctor --install-completion` adds tab completion to your shell.
+
 ## Extras
 
 | Extra | Adds | Pulls in |
 |---|---|---|
 | `tui` | the interactive [terminal UI](guides/tui.md) | Textual |
 | `gui` | the [web dashboard](guides/gui.md), scheduling, PDF export | FastAPI, uvicorn, APScheduler, WeasyPrint |
+| `all` | both of the above | |
 
 ```bash
 pip install 'redis-doctor[tui]'
@@ -49,7 +53,8 @@ docker build -t redis-doctor .   # add --build-arg VERSION=x.y.z to set the vers
 docker run --rm redis-doctor analyze redis://host.docker.internal:6379
 ```
 
-The image runs as an unprivileged user and uses `redis-doctor` as its entry point.
+The image runs as an unprivileged user and uses `redis-doctor` as its entry point. It
+contains the command line only, without the `tui` and `gui` extras.
 
 ## Standalone binary
 
@@ -67,7 +72,7 @@ dependencies to keep the binary small.
 ## From source (development)
 
 ```bash
-git clone <repo> && cd redis-doctor
+git clone https://github.com/pjuwyD/redis-doctor && cd redis-doctor
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev,tui,gui]"
 pytest -q

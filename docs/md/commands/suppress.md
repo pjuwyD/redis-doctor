@@ -31,8 +31,10 @@ redis-doctor suppress add memory.high_fragmentation --for 7d
 redis-doctor suppress add bigkey.big_memory --affected user:profile:123 --for 48h
 
 # Scope to a single instance (by its redacted target)
-redis-doctor suppress add config.no_persistence --target redis://cache-1:6379/0
+redis-doctor suppress add persistence.none_enabled --target redis://cache-1:6379/0
 ```
+
+All three subcommands accept `--config`, to use the `suppress.path` set there.
 
 Durations: `30m`, `24h`, `7d`, `2w`, `3600s`.
 
@@ -63,5 +65,5 @@ separately so they stay visible:
 Suppressed: 1 finding(s) muted (not scored): server.blocked_clients
 ```
 
-In the web dashboard, each finding has a **mute 24h** button, and the
-**Suppressions** tab lists and manages them.
+In the web dashboard, each finding has a **Mute 24h** button, and the **Muted** view
+lists and manages them.

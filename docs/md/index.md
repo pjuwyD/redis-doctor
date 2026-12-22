@@ -19,13 +19,16 @@ redis-doctor analyze redis://localhost:6379
 ```
 
 ```text
-Redis health score: 72/100
+5 critical  8 warning  3 info
 
-Critical:
-- 1.2M keys without TTL under prefix session:*
-- Stream shop:orders.stream has 380k pending messages
-- 426 idle clients older than 1h
-- maxmemory-policy is noeviction while memory usage is 91%
+Critical findings:
+  [TTL] ttl.locks_without_ttl — 100% of lock:* keys have no TTL
+    Evidence: no_ttl=12, total_in_category=12, share=1.0
+    Impact: Locks without a TTL can deadlock workflows permanently if a holder dies.
+    Checks: redis-cli TTL <key>
+    Fixes: Set an appropriate EXPIRE/SETEX on these keys; Ensure code paths that create them set a TTL
+  [STREAMS] streams.pending_high — Group order-workers on shop:orders has 15,000 pending messages
+  ...
 ```
 
 ## Documentation map
@@ -40,7 +43,8 @@ Critical:
 - [Configuration](configuration.md) — the YAML file, env vars, precedence.
 - [Findings catalog](findings-catalog.md) — every finding ID, severity, trigger.
 - [Output formats & exit codes](output-and-exit-codes.md) — terminal/JSON/markdown/PDF, CI contract.
-- [Safety guardrails](safety.md) — what the tool will and will not do.
+- [Safety guardrails](safety.md) — what the tool will and will not do, and the Redis permissions it needs.
+- [Troubleshooting](troubleshooting.md) — connection errors, skipped modules, missing PDF export.
 
 ### Guides
 - [Explore](guides/explore.md) — browse keys read-only, with a lock for full values.
@@ -55,6 +59,12 @@ Critical:
 - [Adding a module](developer/adding-a-module.md) — end-to-end recipe.
 - [Testing](developer/testing.md) — unit + integration, the coverage gate.
 
+## Supported servers
+
+Any server that speaks the Redis protocol. Tested with Redis 6.2, 7.4
+and 8.12, Valkey 8 and Dragonfly 1.37. A command the server doesn't have, or doesn't allow, is
+listed as [skipped](output-and-exit-codes.md#skipped-modules) and the rest still runs.
+
 ## What it diagnoses
 
 | Area | Examples of what it catches |
@@ -64,10 +74,13 @@ Critical:
 | TTL | locks/sessions/tokens without TTL, inconsistent TTLs |
 | Big keys | huge strings, oversized collections |
 | Streams | high pending, idle consumers, no consumers, lag |
-| Clients | near maxclients, blocked, idle, unnamed, output buffers |
+| Server | near maxclients, blocked clients, evictions, old version |
+| Clients | idle, unnamed, output buffers, many from one IP |
 | Slowlog | dangerous O(N) commands, repeated slow patterns |
-| Config | no maxmemory, risky eviction, `timeout=0`, no persistence |
-| Persistence | failed RDB/AOF, loading, stale last-save |
+| Scripting | cached script growth, repeated inline `EVAL`, long-running scripts |
+| Latency | spikes, slow fork, slow AOF fsync |
+| Config | no maxmemory, risky eviction, `timeout=0`, slowlog off |
+| Persistence | none enabled, failed RDB/AOF, loading, stale last-save |
 | Replication | link down, lag, writable replica |
 | Security | no auth, default user, protected-mode off |
 | Sentinel | under-quorum, master disagreement, replica lag |

@@ -40,6 +40,7 @@
 <li><a href="../findings-catalog.html">Findings catalog</a></li>
 <li><a href="../output-and-exit-codes.html">Output formats &amp; exit codes</a></li>
 <li><a href="../safety.html">Safety guardrails</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
 </ul>
 <div class="sect">Guides</div><ul>
 <li><a href="../guides/explore.html">Explore</a></li>
@@ -62,7 +63,7 @@
 <p>Client analysis only.</p>
 <pre><code class="language-bash">redis-doctor inspect-clients &lt;redis-url&gt; [options]</code></pre>
 <h2 id="what-it-does">What it does<a class="anchor" href="#what-it-does">#</a></h2>
-<p>Reads <code>CLIENT LIST</code>, groups connections by address, name, user, db, command, age, idle time, and flags, and emits the client findings: <code>clients.near_maxclients</code>, <code>clients.blocked</code>, <code>clients.idle_many</code>, <code>clients.output_buffer_large</code>, <code>clients.unnamed</code>, <code>clients.same_ip_many</code> (see the <a href="../findings-catalog.html#clients">catalog</a>).</p>
+<p>Reads <code>CLIENT LIST</code>, groups connections by address, name, user, db, command, age, idle time, and flags, and emits the client findings: <code>clients.idle_many</code>, <code>clients.output_buffer_large</code>, <code>clients.unnamed</code>, <code>clients.same_ip_many</code> (see the <a href="../findings-catalog.html#clients">catalog</a>). The <a href="../findings-catalog.html#server">server</a> findings run too, which cover blocked clients and connections close to <code>maxclients</code>.</p>
 <h2 id="flags">Flags<a class="anchor" href="#flags">#</a></h2>
 <p><a href="index.html#connection-flags">Connection flags</a> plus <code>--format</code> and <code>--output</code>.</p>
 <h2 id="example">Example<a class="anchor" href="#example">#</a></h2>

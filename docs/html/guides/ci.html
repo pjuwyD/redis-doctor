@@ -40,6 +40,7 @@
 <li><a href="../findings-catalog.html">Findings catalog</a></li>
 <li><a href="../output-and-exit-codes.html">Output formats &amp; exit codes</a></li>
 <li><a href="../safety.html">Safety guardrails</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
 </ul>
 <div class="sect">Guides</div><ul>
 <li><a href="explore.html">Explore</a></li>
@@ -97,12 +98,7 @@ spec:
               image: redis-doctor:latest
               args: [&quot;analyze&quot;, &quot;redis://my-redis:6379&quot;, &quot;--fail-on&quot;, &quot;critical&quot;]</code></pre>
 <h2 id="tips">Tips<a class="anchor" href="#tips">#</a></h2>
-<ul><li>Use <code>--fail-on warning</code> for a stricter gate (exit <code>1</code> on warnings, <code>2</code> on</li></ul>
-<p>criticals).</p>
-<ul><li>Use <code>--no-fail</code> when you only want to capture a report, not gate the build.</li><li>Pass credentials via <code>REDIS_DOCTOR_PASSWORD</code> / <code>REDIS_DOCTOR_USERNAME</code> rather</li></ul>
-<p>than embedding them in the URL — the password is redacted from output either way (<a href="../safety.html">Safety</a>).</p>
-<ul><li>Disable noisy rules for your environment in a committed <code>redis-doctor.yml</code></li></ul>
-<p>(<a href="../configuration.html">Configuration</a>).</p>
+<ul><li>Use <code>--fail-on warning</code> for a stricter gate (exit <code>1</code> on warnings, <code>2</code> on criticals).</li><li>Use <code>--no-fail</code> when you only want to capture a report, not gate the build.</li><li>Pass credentials via <code>REDIS_DOCTOR_PASSWORD</code> / <code>REDIS_DOCTOR_USERNAME</code> rather than embedding them in the URL — the password is redacted from output either way (<a href="../safety.html">Safety</a>).</li><li>Disable noisy rules for your environment in a committed <code>redis-doctor.yml</code> (<a href="../configuration.html">Configuration</a>).</li></ul>
 <div class="pager">
 <a class="prev" href="gui.html">← Web dashboard</a>
 <a class="next" href="../developer/architecture.html">Architecture →</a>

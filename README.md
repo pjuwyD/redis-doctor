@@ -9,8 +9,25 @@ and how to fix it.
 mutates config, or kills clients. `KEYS` and `MONITOR` are blocked unconditionally.
 
 ```bash
+pipx install redis-doctor
 redis-doctor analyze redis://localhost:6379
 ```
+
+```text
+Critical findings:
+  [STREAMS] streams.pending_high — Group order-workers on shop:orders has 15,000 pending messages
+    Evidence: stream=shop:orders, group=order-workers, pending=15000
+    Impact: A large pending-entries list means consumers are not acknowledging messages fast enough;
+            work is backing up.
+    Checks: redis-cli XINFO GROUPS shop:orders | redis-cli XPENDING shop:orders order-workers
+    Fixes: Scale up consumers; Reclaim stuck messages with XAUTOCLAIM
+```
+
+There is also a web dashboard (`redis-doctor serve`) and a terminal UI (`redis-doctor tui`):
+
+![The redis-doctor dashboard](https://raw.githubusercontent.com/pjuwyD/redis-doctor/main/docs/md/images/dashboard.png)
+
+Tested with Redis 6.2 to 8.12, Valkey 8 and Dragonfly 1.37.
 
 ## Documentation
 
@@ -68,7 +85,8 @@ redis-doctor tui redis://localhost:6379      # interactive TUI
 redis-doctor serve --host 127.0.0.1 --port 8787   # local web dashboard + JSON API
 ```
 
-The web GUI binds to localhost by default; no data leaves the machine. Passwords
+The web GUI has no login and binds to localhost by default. Put it behind a proxy with
+a login before exposing it. No data leaves the machine. Passwords
 entered in the UI are used only for the request and never persisted (history stores
 only the redacted target).
 

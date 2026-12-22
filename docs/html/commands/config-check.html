@@ -40,6 +40,7 @@
 <li><a href="../findings-catalog.html">Findings catalog</a></li>
 <li><a href="../output-and-exit-codes.html">Output formats &amp; exit codes</a></li>
 <li><a href="../safety.html">Safety guardrails</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
 </ul>
 <div class="sect">Guides</div><ul>
 <li><a href="../guides/explore.html">Explore</a></li>
@@ -68,13 +69,16 @@
 <p><a href="index.html#connection-flags">Connection flags</a> plus <code>--format</code>, <code>--output</code>, <code>--fail-on</code>, <code>--no-fail</code>.</p>
 <h2 id="example">Example<a class="anchor" href="#example">#</a></h2>
 <pre><code class="language-bash">redis-doctor config-check redis://localhost:6379</code></pre>
-<pre><code class="language-text">Health score: 85/100
-0 critical  3 warning  1 info
+<pre><code class="language-text">Health score: 90/100
+
+0 critical  2 warning  1 info
 
 Warnings:
   [CONFIG] config.risky_eviction_policy — maxmemory-policy is noeviction with a memory limit set
-  [CONFIG] config.no_persistence — Neither RDB nor AOF persistence is enabled
-  [PERSISTENCE] persistence.none_enabled — No persistence is enabled</code></pre>
+  [PERSISTENCE] persistence.none_enabled — No persistence is enabled
+
+Info:
+  [SERVER] server.recent_restart — Redis restarted within the last hour</code></pre>
 <div class="pager">
 <a class="prev" href="inspect-clients.html">← inspect-clients</a>
 <a class="next" href="analyze-sentinel.html">analyze-sentinel →</a>

@@ -28,11 +28,14 @@ redis-doctor config-check redis://localhost:6379
 ```
 
 ```text
-Health score: 85/100
-0 critical  3 warning  1 info
+Health score: 90/100
+
+0 critical  2 warning  1 info
 
 Warnings:
   [CONFIG] config.risky_eviction_policy — maxmemory-policy is noeviction with a memory limit set
-  [CONFIG] config.no_persistence — Neither RDB nor AOF persistence is enabled
   [PERSISTENCE] persistence.none_enabled — No persistence is enabled
+
+Info:
+  [SERVER] server.recent_restart — Redis restarted within the last hour
 ```

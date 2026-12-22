@@ -40,6 +40,7 @@
 <li><a href="../findings-catalog.html">Findings catalog</a></li>
 <li><a href="../output-and-exit-codes.html">Output formats &amp; exit codes</a></li>
 <li><a href="../safety.html">Safety guardrails</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
 </ul>
 <div class="sect">Guides</div><ul>
 <li><a href="../guides/explore.html">Explore</a></li>
@@ -71,9 +72,7 @@
 <p><code>RuleEngine.from_config(config)</code> merges, per rule ID:</p>
 <pre><code class="language-text">default.yml  &lt;  config &quot;rules:&quot; overrides</code></pre>
 <p>and records <code>config.ignore.rules</code>. It exposes:</p>
-<ul><li><code>get(rule_id) -&gt; RuleConfig</code> — <code>.enabled</code> plus a <code>params</code> dict</li></ul>
-<p>(<code>rule.get(&quot;warning_pct&quot;, default)</code>).</p>
-<ul><li><code>is_active(rule_id) -&gt; bool</code> — <code>enabled</code> <strong>and</strong> not in <code>ignore.rules</code>.</li></ul>
+<ul><li><code>get(rule_id) -&gt; RuleConfig</code> — <code>.enabled</code> plus a <code>params</code> dict (<code>rule.get(&quot;warning_pct&quot;, default)</code>).</li><li><code>is_active(rule_id) -&gt; bool</code> — <code>enabled</code> <strong>and</strong> not in <code>ignore.rules</code>.</li></ul>
 <h2 id="how-emission-is-gated">How emission is gated<a class="anchor" href="#how-emission-is-gated">#</a></h2>
 <p>The pipeline filters every analyzer&#x27;s output:</p>
 <pre><code class="language-python">findings = [f for f in findings if engine.is_active(f.id)]</code></pre>
@@ -82,11 +81,9 @@
 <p>An analyzer that wants a per-rule override reads it from the engine, falling back to the global threshold:</p>
 <pre><code class="language-python">rule = ctx.rules.get(&quot;memory.high_usage&quot;)
 warning_pct = rule.get(&quot;warning_pct&quot;, ctx.config.thresholds.memory_warning_pct)</code></pre>
-<p>Today <code>memory.high_usage</code> demonstrates this; most analyzers use the global <code>thresholds:</code> block, which is sufficient for the majority of tuning. Wiring more per-rule overrides is a safe, mechanical change if you need them.</p>
+<p>Only <code>memory.high_usage</code>, <code>memory.high_usage_noeviction</code> and <code>memory.high_fragmentation</code> do this today. All other analyzers use the global <code>thresholds:</code> block, so limits set under <code>rules:</code> for them have no effect.</p>
 <h2 id="adding-a-new-rule">Adding a new rule<a class="anchor" href="#adding-a-new-rule">#</a></h2>
-<ol><li>Emit the finding from an analyzer with a new <code>category.name</code> ID.</li><li>Add the ID to <code>rules/default.yml</code> with <code>{ enabled: true }</code> (and any default</li></ol>
-<p>threshold params).</p>
-<ol><li>Document it in the <a href="../findings-catalog.html">findings catalog</a>.</li><li>Add a test asserting the ID and severity.</li></ol>
+<ol><li>Emit the finding from an analyzer with a new <code>category.name</code> ID.</li><li>Add the ID to <code>rules/default.yml</code> with <code>{ enabled: true }</code> (and any default threshold params).</li><li>Document it in the <a href="../findings-catalog.html">findings catalog</a>.</li><li>Add a test asserting the ID and severity.</li></ol>
 <div class="pager">
 <a class="prev" href="analyzers.html">← Analyzers</a>
 <a class="next" href="adding-a-module.html">Adding a module →</a>

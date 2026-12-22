@@ -24,8 +24,9 @@ app = typer.Typer(
     add_completion=True,
 )
 
-console = Console()
-err_console = Console(stderr=True)
+# emoji=False: Rich would otherwise turn a key like lock:new:1 into an emoji.
+console = Console(emoji=False)
+err_console = Console(stderr=True, emoji=False)
 
 
 # --- shared option groups -------------------------------------------------
@@ -130,7 +131,7 @@ def emit_report(report: Report, fmt: str, output: str | None) -> None:
     elif fmt == "terminal":
         if output:
             with open(output, "w") as fh:
-                terminal.render(report, Console(file=fh, force_terminal=False))
+                terminal.render(report, Console(file=fh, force_terminal=False, emoji=False))
         else:
             terminal.render(report, console)
         return
@@ -302,6 +303,7 @@ def _run_fleet(fleet_path: str, config: str | None, fmt: str | None, output: str
 
     resolved_fmt = fmt or "json"
     if resolved_fmt == "terminal":
+
         def _emit(sink: Console) -> None:
             for name, target_str, report, error in results:
                 sink.print(f"=== {name} ({target_str}) ===", markup=False)
@@ -312,7 +314,7 @@ def _run_fleet(fleet_path: str, config: str | None, fmt: str | None, output: str
 
         if output:
             with open(output, "w") as fh:
-                _emit(Console(file=fh, force_terminal=False))
+                _emit(Console(file=fh, force_terminal=False, emoji=False))
         else:
             _emit(console)
         return ExitCode.SUCCESS

@@ -81,11 +81,7 @@ class ServerAnalyzer(Analyzer):
         if info.maxclients:
             share = info.connected_clients / info.maxclients
             client_sev = (
-                Severity.CRITICAL
-                if share >= 0.95
-                else Severity.WARNING
-                if share >= 0.8
-                else None
+                Severity.CRITICAL if share >= 0.95 else Severity.WARNING if share >= 0.8 else None
             )
             if client_sev is not None:
                 findings.append(

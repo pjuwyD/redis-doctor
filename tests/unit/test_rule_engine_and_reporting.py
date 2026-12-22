@@ -126,8 +126,14 @@ def _stub_fleet(monkeypatch, report):
 
 def test_fleet_honors_markdown_format(tmp_path, monkeypatch):
     rep = _report(
-        [Finding(id="memory.high_usage", severity=Severity.CRITICAL, category=Category.MEMORY,
-                 title="high")]
+        [
+            Finding(
+                id="memory.high_usage",
+                severity=Severity.CRITICAL,
+                category=Category.MEMORY,
+                title="high",
+            )
+        ]
     )
     _stub_fleet(monkeypatch, rep)
     fleet_file = tmp_path / "fleet.yml"

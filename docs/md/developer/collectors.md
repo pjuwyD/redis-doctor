@@ -71,5 +71,5 @@ groupings, stream tables, etc., without re-deriving them.
 ## Existing collectors
 
 `info`, `memory`, `latency`, `config_values`, `persistence`, `replication`,
-`keyspace`, `streams`, `clients`, `slowlog`, `security` (registry); `sentinel`,
+`keyspace`, `streams`, `clients`, `slowlog`, `scripting`, `security` (registry); `sentinel`,
 `cluster` (standalone).

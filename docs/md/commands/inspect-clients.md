@@ -10,9 +10,10 @@ redis-doctor inspect-clients <redis-url> [options]
 
 Reads `CLIENT LIST`, groups connections by address, name, user, db, command, age,
 idle time, and flags, and emits the client findings:
-`clients.near_maxclients`, `clients.blocked`, `clients.idle_many`,
-`clients.output_buffer_large`, `clients.unnamed`, `clients.same_ip_many`
-(see the [catalog](../findings-catalog.md#clients)).
+`clients.idle_many`, `clients.output_buffer_large`, `clients.unnamed`,
+`clients.same_ip_many` (see the [catalog](../findings-catalog.md#clients)). The
+[server](../findings-catalog.md#server) findings run too, which cover blocked clients and
+connections close to `maxclients`.
 
 ## Flags
 

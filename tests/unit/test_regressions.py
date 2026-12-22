@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 from redis_doctor import notify as notify_pkg
 from redis_doctor.analyzers.security_rules import SecurityAnalyzer
 from redis_doctor.analyzers.ttl_rules import TTLAnalyzer
-from redis_doctor.cli import app
+from redis_doctor.cli import app, emit_report
 from redis_doctor.collectors.cluster import _parse_nodes
 from redis_doctor.collectors.config_values import ConfigValuesCollector
 from redis_doctor.collectors.keyspace import KeyspaceData
@@ -95,6 +95,13 @@ def test_missing_extra_hint_names_the_extra(monkeypatch, command, module, extra)
     result = CliRunner().invoke(app, [command])
     assert result.exit_code == 4
     assert f"redis-doctor{extra}" in result.output.replace("\n", "")
+
+
+def test_key_names_are_not_turned_into_emoji(capsys):
+    finding = _finding()
+    finding.affected = ["lock:new:1"]
+    emit_report(_report(finding), "json", None)
+    assert "lock:new:1" in capsys.readouterr().out
 
 
 def test_tls_flag_applies_to_plain_url():

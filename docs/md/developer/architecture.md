@@ -14,6 +14,7 @@ CLI (Typer)
         ├─ collect phase  : every Collector reads Redis -> ctx.collected[name]
         ├─ analyze phase  : every Analyzer reads ctx.collected -> [Finding]
         ├─ rule engine    : drop findings whose rule is disabled/ignored
+        ├─ suppressions   : set muted findings aside
         └─ assemble Report: score, category scores, summary, stats
   └─ emit_report(report, fmt, output) output/*.py
   └─ exit code                        from --fail-on
@@ -35,8 +36,8 @@ cross module boundaries.
   `explanation`, `evidence` (machine-readable facts), `suggested_checks`,
   `suggested_fixes`, `affected`.
 - **`Report`** — target (redacted), timestamp, version, duration, `sampled`,
-  `health_score`, `category_scores`, `summary`, `server`, `findings`, `skipped`,
-  `stats`.
+  `health_score`, `category_scores`, `summary`, `server`, `findings`, `suppressed`,
+  `skipped`, `stats`.
 - **`RedisTarget`** — parsed connection params; stores *whether* a password
   exists, never the value (it is excluded from serialization).
 - Supporting models: `ServerInfo`, `MemoryStats`, `KeySample`/`KeyInfo`,
@@ -85,6 +86,8 @@ redis_doctor/
   config.py         config loading + schema
   pipeline.py       collect -> analyze -> score -> Report, build_report()
   scoring.py        health score
+  suppress.py       muted findings (SQLite)
+  explore.py        key browsing for the dashboard
   rule_engine.py    rule pack + overrides + enable/ignore
   models/           Pydantic models
   collectors/       read Redis -> model objects

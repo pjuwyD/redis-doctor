@@ -40,6 +40,7 @@
 <li><a href="../findings-catalog.html">Findings catalog</a></li>
 <li><a href="../output-and-exit-codes.html">Output formats &amp; exit codes</a></li>
 <li><a href="../safety.html">Safety guardrails</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
 </ul>
 <div class="sect">Guides</div><ul>
 <li><a href="../guides/explore.html">Explore</a></li>
@@ -68,6 +69,7 @@
         ├─ collect phase  : every Collector reads Redis -&gt; ctx.collected[name]
         ├─ analyze phase  : every Analyzer reads ctx.collected -&gt; [Finding]
         ├─ rule engine    : drop findings whose rule is disabled/ignored
+        ├─ suppressions   : set muted findings aside
         └─ assemble Report: score, category scores, summary, stats
   └─ emit_report(report, fmt, output) output/*.py
   └─ exit code                        from --fail-on</code></pre>
@@ -75,26 +77,10 @@
 <p>Every analyzer&#x27;s real output is a list of <code>Finding</code> objects with stable IDs (see the <a href="../findings-catalog.html">findings catalog</a>). The health score, terminal text, markdown, JSON, TUI, and GUI are all just <em>renderings</em> of findings. If you add detection logic, you are adding findings.</p>
 <h2 id="data-model">Data model<a class="anchor" href="#data-model">#</a></h2>
 <p>All models are Pydantic v2 and JSON-serializable; they are the only types that cross module boundaries.</p>
-<ul><li><strong><code>Finding</code></strong> — <code>id</code>, <code>severity</code>, <code>category</code>, <code>confidence</code>, <code>title</code>,</li></ul>
-<p><code>explanation</code>, <code>evidence</code> (machine-readable facts), <code>suggested_checks</code>, <code>suggested_fixes</code>, <code>affected</code>.</p>
-<ul><li><strong><code>Report</code></strong> — target (redacted), timestamp, version, duration, <code>sampled</code>,</li></ul>
-<p><code>health_score</code>, <code>category_scores</code>, <code>summary</code>, <code>server</code>, <code>findings</code>, <code>skipped</code>, <code>stats</code>.</p>
-<ul><li><strong><code>RedisTarget</code></strong> — parsed connection params; stores <em>whether</em> a password</li></ul>
-<p>exists, never the value (it is excluded from serialization).</p>
-<ul><li>Supporting models: <code>ServerInfo</code>, <code>MemoryStats</code>, <code>KeySample</code>/<code>KeyInfo</code>,</li></ul>
-<p><code>StreamInfo</code>/<code>StreamGroup</code>/<code>StreamConsumer</code>, <code>ClientInfo</code>, <code>SlowlogEntry</code>.</p>
+<ul><li><strong><code>Finding</code></strong> — <code>id</code>, <code>severity</code>, <code>category</code>, <code>confidence</code>, <code>title</code>, <code>explanation</code>, <code>evidence</code> (machine-readable facts), <code>suggested_checks</code>, <code>suggested_fixes</code>, <code>affected</code>.</li><li><strong><code>Report</code></strong> — target (redacted), timestamp, version, duration, <code>sampled</code>, <code>health_score</code>, <code>category_scores</code>, <code>summary</code>, <code>server</code>, <code>findings</code>, <code>suppressed</code>, <code>skipped</code>, <code>stats</code>.</li><li><strong><code>RedisTarget</code></strong> — parsed connection params; stores <em>whether</em> a password exists, never the value (it is excluded from serialization).</li><li>Supporting models: <code>ServerInfo</code>, <code>MemoryStats</code>, <code>KeySample</code>/<code>KeyInfo</code>, <code>StreamInfo</code>/<code>StreamGroup</code>/<code>StreamConsumer</code>, <code>ClientInfo</code>, <code>SlowlogEntry</code>.</li></ul>
 <h2 id="the-pipeline">The pipeline<a class="anchor" href="#the-pipeline">#</a></h2>
 <p><code>pipeline.py</code> owns the orchestration:</p>
-<ul><li><strong><code>_registry()</code></strong> lists <code>ModuleSpec(name, collector, analyzer)</code> entries in run</li></ul>
-<p>order. <strong>Each module is added here.</strong> A module may be collector-only, analyzer-only, or both.</p>
-<ul><li><strong>Collect phase runs fully before the analyze phase.</strong> This means analyzers can</li></ul>
-<p>cross-read any other module&#x27;s collected data via <code>ctx.collected[...]</code> regardless of registry order. For example, the persistence analyzer reads the <code>config</code> collector&#x27;s values.</p>
-<ul><li><strong><code>RunContext</code></strong> is the shared state: the <code>SafeRedis</code> client, the <code>Config</code>, the</li></ul>
-<p><code>RuleEngine</code>, <code>collected</code> results, <code>skipped</code> notes, cached INFO fields, and CLI <code>options</code>.</p>
-<ul><li><strong><code>_DEPENDENCIES</code></strong> pulls in a prerequisite collector — e.g. <code>ttl</code>, <code>bigkey</code>,</li></ul>
-<p><code>types</code>, and <code>streams</code> depend on the <code>keyspace</code> sample. <code>disable_dependencies</code> skips this (used by <a href="../commands/inspect-stream.html"><code>inspect-stream</code></a>, which names one stream and does not want a full keyspace scan).</p>
-<ul><li><strong>Resilience</strong>: a collector that hits an ACL/permission error records a</li></ul>
-<p><code>SkippedModule</code> and returns <code>None</code>; an analyzer that raises is caught and recorded. One failing module never aborts the run.</p>
+<ul><li><strong><code>_registry()</code></strong> lists <code>ModuleSpec(name, collector, analyzer)</code> entries in run order. <strong>Each module is added here.</strong> A module may be collector-only, analyzer-only, or both.</li><li><strong>Collect phase runs fully before the analyze phase.</strong> This means analyzers can cross-read any other module&#x27;s collected data via <code>ctx.collected[...]</code> regardless of registry order. For example, the persistence analyzer reads the <code>config</code> collector&#x27;s values.</li><li><strong><code>RunContext</code></strong> is the shared state: the <code>SafeRedis</code> client, the <code>Config</code>, the <code>RuleEngine</code>, <code>collected</code> results, <code>skipped</code> notes, cached INFO fields, and CLI <code>options</code>.</li><li><strong><code>_DEPENDENCIES</code></strong> pulls in a prerequisite collector — e.g. <code>ttl</code>, <code>bigkey</code>, <code>types</code>, and <code>streams</code> depend on the <code>keyspace</code> sample. <code>disable_dependencies</code> skips this (used by <a href="../commands/inspect-stream.html"><code>inspect-stream</code></a>, which names one stream and does not want a full keyspace scan).</li><li><strong>Resilience</strong>: a collector that hits an ACL/permission error records a <code>SkippedModule</code> and returns <code>None</code>; an analyzer that raises is caught and recorded. One failing module never aborts the run.</li></ul>
 <p>Sentinel and Cluster are <strong>not</strong> in the registry — they are standalone (<code>collect_sentinel</code>/<code>analyze_sentinel</code>, <code>collect_cluster</code>/<code>analyze_cluster</code>) and assemble a report with <code>build_report()</code>, because they connect differently (multiple Sentinel nodes; per-node cluster connections).</p>
 <h2 id="scoring">Scoring<a class="anchor" href="#scoring">#</a></h2>
 <p><code>scoring.py</code> implements the score: start at 100, −15 per critical, −5 per warning, 0 per info, clamped to <code>[0, 100]</code>. The same formula per category yields <code>category_scores</code>. See <a href="../output-and-exit-codes.html#health-score">Output &amp; exit codes</a>.</p>
@@ -106,6 +92,8 @@
   config.py         config loading + schema
   pipeline.py       collect -&gt; analyze -&gt; score -&gt; Report, build_report()
   scoring.py        health score
+  suppress.py       muted findings (SQLite)
+  explore.py        key browsing for the dashboard
   rule_engine.py    rule pack + overrides + enable/ignore
   models/           Pydantic models
   collectors/       read Redis -&gt; model objects

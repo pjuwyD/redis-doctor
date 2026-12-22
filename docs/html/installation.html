@@ -40,6 +40,7 @@
 <li><a href="findings-catalog.html">Findings catalog</a></li>
 <li><a href="output-and-exit-codes.html">Output formats &amp; exit codes</a></li>
 <li><a href="safety.html">Safety guardrails</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
 </ul>
 <div class="sect">Guides</div><ul>
 <li><a href="guides/explore.html">Explore</a></li>
@@ -64,8 +65,9 @@
 <pre><code class="language-bash">pipx install redis-doctor      # isolated, on your PATH (recommended)
 pip install redis-doctor       # into the current environment</code></pre>
 <p>The console entry point is <code>redis-doctor</code> (also runnable as <code>python -m redis_doctor</code>).</p>
+<p>Upgrade with <code>pipx upgrade redis-doctor</code> or <code>pip install -U redis-doctor</code>. <code>redis-doctor --install-completion</code> adds tab completion to your shell.</p>
 <h2 id="extras">Extras<a class="anchor" href="#extras">#</a></h2>
-<div class="table-wrap"><table><thead><tr><th>Extra</th><th>Adds</th><th>Pulls in</th></tr></thead><tbody><tr><td><code>tui</code></td><td>the interactive <a href="guides/tui.html">terminal UI</a></td><td>Textual</td></tr><tr><td><code>gui</code></td><td>the <a href="guides/gui.html">web dashboard</a>, scheduling, PDF export</td><td>FastAPI, uvicorn, APScheduler, WeasyPrint</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Extra</th><th>Adds</th><th>Pulls in</th></tr></thead><tbody><tr><td><code>tui</code></td><td>the interactive <a href="guides/tui.html">terminal UI</a></td><td>Textual</td></tr><tr><td><code>gui</code></td><td>the <a href="guides/gui.html">web dashboard</a>, scheduling, PDF export</td><td>FastAPI, uvicorn, APScheduler, WeasyPrint</td></tr><tr><td><code>all</code></td><td>both of the above</td><td></td></tr></tbody></table></div>
 <pre><code class="language-bash">pip install &#x27;redis-doctor[tui]&#x27;
 pip install &#x27;redis-doctor[gui]&#x27;
 pip install &#x27;redis-doctor[all]&#x27;       # both</code></pre>
@@ -78,7 +80,7 @@ pip install &#x27;redis-doctor[all]&#x27;       # both</code></pre>
 <p>A multi-stage <code>Dockerfile</code> ships with the project:</p>
 <pre><code class="language-bash">docker build -t redis-doctor .   # add --build-arg VERSION=x.y.z to set the version
 docker run --rm redis-doctor analyze redis://host.docker.internal:6379</code></pre>
-<p>The image runs as an unprivileged user and uses <code>redis-doctor</code> as its entry point.</p>
+<p>The image runs as an unprivileged user and uses <code>redis-doctor</code> as its entry point. It contains the command line only, without the <code>tui</code> and <code>gui</code> extras.</p>
 <h2 id="standalone-binary">Standalone binary<a class="anchor" href="#standalone-binary">#</a></h2>
 <p>Build a single self-contained executable with PyInstaller:</p>
 <pre><code class="language-bash">pip install pyinstaller
@@ -86,7 +88,7 @@ pyinstaller redis-doctor.spec     # produces dist/redis-doctor
 ./dist/redis-doctor analyze redis://localhost:6379</code></pre>
 <p>The spec bundles the default rule pack and excludes the heavy optional GUI/TUI dependencies to keep the binary small.</p>
 <h2 id="from-source-development">From source (development)<a class="anchor" href="#from-source-development">#</a></h2>
-<pre><code class="language-bash">git clone &lt;repo&gt; &amp;&amp; cd redis-doctor
+<pre><code class="language-bash">git clone https://github.com/pjuwyD/redis-doctor &amp;&amp; cd redis-doctor
 python -m venv .venv &amp;&amp; source .venv/bin/activate
 pip install -e &quot;.[dev,tui,gui]&quot;
 pytest -q</code></pre>

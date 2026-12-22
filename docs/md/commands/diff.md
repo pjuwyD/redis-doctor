@@ -26,7 +26,7 @@ Since previous report:
 - memory changed by +38% (+1240000 bytes)
 - total keys changed by +84000
 - idle clients 44 -> 426
-- stream shop:orders.stream grew by +122000 entries
+- stream shop:orders.stream changed by +122000 entries
 - 2 new finding(s): clients.idle_many, streams.pending_high
 - 1 resolved finding(s): server.recent_restart
 ```

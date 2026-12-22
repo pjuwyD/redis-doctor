@@ -20,6 +20,7 @@ A left sidebar of panels and a main content area:
 Health     - score, severity counts, top findings
 Memory     - used vs maxmemory, fragmentation, policy, memory findings
 Keys       - prefix table, type distribution, sampling metadata, key findings
+Explore    - largest sampled keys with type, TTL, memory and size
 Streams    - stream list with groups/consumers/pending
 Clients    - client groupings (idle/blocked/unnamed/by-command)
 Slowlog    - slowlog metrics + slowlog findings
