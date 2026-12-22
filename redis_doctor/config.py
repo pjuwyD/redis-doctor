@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from .errors import ConfigError
 
@@ -21,7 +21,16 @@ ENV_CONFIG = "REDIS_DOCTOR_CONFIG"
 
 
 class ConnectionConfig(BaseModel):
-    timeout_seconds: float = 5.0
+    timeout_seconds: float = Field(default=5.0, gt=0)
+
+
+class ExpectConfig(BaseModel):
+    """What the target is supposed to be. Unset means no expectation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["master", "replica"] | None = None
+    replicas: bool = False
 
 
 class ScanConfig(BaseModel):
@@ -90,6 +99,7 @@ class SuppressConfig(BaseModel):
 
 class Config(BaseModel):
     connection: ConnectionConfig = Field(default_factory=ConnectionConfig)
+    expect: ExpectConfig = Field(default_factory=ExpectConfig)
     scan: ScanConfig = Field(default_factory=ScanConfig)
     thresholds: Thresholds = Field(default_factory=Thresholds)
     ttl_expectations: list[TTLExpectation] = Field(default_factory=list)
@@ -123,4 +133,8 @@ def load_config(config_path: str | None = None) -> Config:
         cfg = Config.model_validate(data)
     except Exception as e:
         raise ConfigError(f"Invalid config: {e}") from e
+
+    from .rule_engine import RuleEngine
+
+    RuleEngine.from_config(cfg)  # rejects bad per-rule limits before anything connects
     return cfg

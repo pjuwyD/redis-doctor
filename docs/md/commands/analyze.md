@@ -22,6 +22,10 @@ In addition to the [connection flags](index.md#connection-flags):
 --config <file>
 --only <module,module,...>           run only these analyzer modules
 --skip <module,module,...>           skip these analyzer modules
+--sample-size N   --scan-count N   --max-scan-seconds S
+--prefix-depth N  --prefix-separators <characters>
+--expect-role master|replica         warn if the target has the other role
+--expect-replicas                    warn if a master has no replicas
 --fleet <fleet.yml>                  run a fleet of targets (see below)
 ```
 
@@ -30,8 +34,9 @@ Module names for `--only`/`--skip`: `server`, `memory`, `latency`, `config`,
 `clients`, `slowlog`, `scripting`, `security`. The key-level modules (`ttl`, `bigkey`, `types`,
 `streams`) automatically pull in the `keyspace` sample they depend on.
 
-The sample size and scan time come from the `scan:` block in the
-[config file](../configuration.md#scan-sampling).
+The sampling flags override the `scan:` block in the
+[config file](../configuration.md#scan-sampling), and the expect flags its
+[`expect:` block](../configuration.md#expectations).
 
 ## Examples
 
@@ -69,6 +74,9 @@ targets:
     url: redis://cache-1:6379
   - name: prod-queue
     url: redis://queue-1:6379
+    expect:                 # optional
+      role: master
+      replicas: true
 ```
 
 ```bash
@@ -77,9 +85,12 @@ redis-doctor analyze --fleet fleet.yml --output fleet.json
 
 The combined document has an `instances` array, each with `name`, redacted
 `target`, `score`, and the full `report` (or an `error` if that target was
-unreachable). Fleet runs always exit `0` when the file is valid, whatever `--fail-on`
-says, so check the scores in the JSON if you gate on them. Credentials and TLS options go
-in each `url`. The web dashboard's Fleet view consumes the same idea — see
+unreachable). A target's `expect` replaces the flags and the config file for that target.
+Credentials and TLS options go in each `url`. Fleet runs send no notifications and are not
+saved to the history.
+
+With `--fail-on`, the exit code is the worst one among the targets, or `3` if any of them
+couldn't be reached. The web dashboard's Fleet view consumes the same idea — see
 [the GUI guide](../guides/gui.md).
 
 ## Exit codes

@@ -5,12 +5,14 @@ from __future__ import annotations
 from ..collectors.sentinel import SentinelTopology
 from ..config import Config
 from ..models.finding import Category, Finding, Severity
+from ..rule_engine import RuleEngine
 
-FAILOVER_TIMEOUT_UNUSUAL_MS = 60_000
+# Sentinel ships with 180000, so only a value someone raised is unusual.
+FAILOVER_TIMEOUT_DEFAULT_MS = 180_000
 
 
 def analyze_sentinel(topo: SentinelTopology, config: Config) -> list[Finding]:
-    th = config.thresholds
+    th = RuleEngine.from_config(config).limits("sentinel.replica_lag_high")
     findings: list[Finding] = []
 
     if topo.quorum and topo.reachable_sentinels < topo.quorum:
@@ -85,7 +87,7 @@ def analyze_sentinel(topo: SentinelTopology, config: Config) -> list[Finding]:
                 )
             )
 
-    if topo.failover_timeout_ms >= FAILOVER_TIMEOUT_UNUSUAL_MS:
+    if topo.failover_timeout_ms > FAILOVER_TIMEOUT_DEFAULT_MS:
         findings.append(
             Finding(
                 id="sentinel.failover_timeout_unusual",

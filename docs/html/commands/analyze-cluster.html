@@ -64,9 +64,9 @@
 <pre><code class="language-bash">redis-doctor analyze-cluster &lt;redis-url&gt; [options]</code></pre>
 <h2 id="what-it-does">What it does<a class="anchor" href="#what-it-does">#</a></h2>
 <p>Detects whether the instance is in cluster mode. If it is not, it prints a notice and exits <code>0</code>. If it is, it reports slot coverage and a per-node summary (role, slots, keys, memory, clients) and emits the cluster findings: <code>cluster.uncovered_slots</code>, <code>cluster.failed_node</code>, <code>cluster.master_without_replica</code>, <code>cluster.uneven_keys</code>, <code>cluster.uneven_memory</code> (see the <a href="../findings-catalog.html#cluster">catalog</a>).</p>
-<p>Per-node memory/keys are gathered by connecting to each master node and reading <code>INFO</code>/<code>DBSIZE</code>; unreachable nodes are marked and skipped. With TLS, the certificates must cover the node addresses the cluster announces, often IPs.</p>
+<p>Per-node memory/keys are gathered by connecting to each master node and reading <code>INFO</code>/<code>DBSIZE</code>; unreachable nodes are marked and skipped. The Server line at the top describes the node you connected to. With TLS, the certificates must cover the node addresses the cluster announces, often IPs.</p>
 <h2 id="flags">Flags<a class="anchor" href="#flags">#</a></h2>
-<pre><code class="language-text">--host --port --password
+<pre><code class="language-text">--host --port --username --password
 --tls --tls-ca-cert --tls-cert --tls-key --tls-insecure
 --socket-timeout --connect-timeout
 --format terminal|markdown|json   --output &lt;path&gt;

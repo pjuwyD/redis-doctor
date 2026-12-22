@@ -2,6 +2,13 @@
 # Resolution order: built-in defaults < this file < environment < CLI flags.
 # Pass with: redis-doctor analyze redis://host:6379 --config redis-doctor.yml
 
+connection:
+  timeout_seconds: 5        # connect and read timeout
+
+expect:
+  role: null                # master | replica: warn if the target is something else
+  replicas: false           # true: warn if a master has no replicas
+
 scan:
   sample_size: 10000
   count: 1000

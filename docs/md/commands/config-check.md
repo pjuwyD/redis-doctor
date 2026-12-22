@@ -19,7 +19,8 @@ Emits findings from the [config](../findings-catalog.md#config),
 ## Flags
 
 [Connection flags](index.md#connection-flags) plus `--format`, `--output`,
-`--fail-on`, `--no-fail`.
+`--fail-on`, `--no-fail`, and `--expect-role` and `--expect-replicas` from
+[`analyze`](analyze.md#flags).
 
 ## Example
 

@@ -23,23 +23,14 @@ class MemoryAnalyzer(Analyzer):
         if stats is None:
             return []
 
-        th = ctx.config.thresholds
-        # Per-rule overrides from the rule engine take precedence over globals.
-        rule = ctx.rules.get("memory.high_usage") if ctx.rules else None
-        warning_pct = (
-            rule.get("warning_pct", th.memory_warning_pct) if rule else th.memory_warning_pct
-        )
-        critical_pct = (
-            rule.get("critical_pct", th.memory_critical_pct) if rule else th.memory_critical_pct
-        )
+        usage = ctx.limits("memory.high_usage")
+        warning_pct = usage.memory_warning_pct
+        critical_pct = usage.memory_critical_pct
+        fragmentation_ratio = ctx.limits("memory.high_fragmentation").fragmentation_warning_ratio
         noeviction_pct = NOEVICTION_USAGE_PCT
-        fragmentation_ratio = th.fragmentation_warning_ratio
         if ctx.rules:
             noeviction_pct = ctx.rules.get("memory.high_usage_noeviction").get(
                 "usage_pct", noeviction_pct
-            )
-            fragmentation_ratio = ctx.rules.get("memory.high_fragmentation").get(
-                "warning_ratio", fragmentation_ratio
             )
         findings: list[Finding] = []
         used = stats.used_memory

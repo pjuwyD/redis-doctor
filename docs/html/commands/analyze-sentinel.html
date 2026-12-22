@@ -67,20 +67,23 @@
 <h2 id="flags">Flags<a class="anchor" href="#flags">#</a></h2>
 <pre><code class="language-text">--sentinel-node host:port    (repeatable, required)
 --master-name &lt;name&gt;         (required)
---sentinel-password &lt;password&gt;   (if the Sentinels need one)
+--username --password        (of the Sentinels, if they need them)
+--sentinel-password &lt;password&gt;   (same as --password, and wins over it)
+--tls --tls-ca-cert --tls-cert --tls-key --tls-insecure
+--socket-timeout --connect-timeout
 --format terminal|markdown|json   --output &lt;path&gt;
 --fail-on none|warning|critical   --no-fail
 --config &lt;file&gt;</code></pre>
-<p>It connects to the Sentinel nodes only, not to Redis itself, and without TLS or an ACL username.</p>
+<p>It connects to the Sentinel nodes only, not to Redis itself, so give it the Sentinels&#x27; credentials. <code>REDIS_DOCTOR_USERNAME</code> and <code>REDIS_DOCTOR_PASSWORD</code> are not used here.</p>
+<p>List every Sentinel you have. The quorum check counts only the nodes you pass, so passing one of three reports <code>sentinel.insufficient_quorum</code>.</p>
+<p>A Sentinel that can&#x27;t be reached is listed under &quot;Skipped&quot;. If none of them knows the master, the command exits <code>3</code>.</p>
 <h2 id="what-it-checks">What it checks<a class="anchor" href="#what-it-checks">#</a></h2>
 <p>Monitored masters, current master address, sentinel count vs. quorum, failover-timeout, down-after-milliseconds, replica flags and lag. Findings: <code>sentinel.insufficient_quorum</code>, <code>sentinel.replica_lag_high</code>, <code>sentinel.master_disagreement</code>, <code>sentinel.unreachable_replica</code>, <code>sentinel.failover_timeout_unusual</code> (see the <a href="../findings-catalog.html#sentinel">catalog</a>).</p>
 <h2 id="example">Example<a class="anchor" href="#example">#</a></h2>
 <pre><code class="language-bash">redis-doctor analyze-sentinel --sentinel-node 127.0.0.1:26379 --master-name mymaster</code></pre>
 <pre><code class="language-text">Critical findings:
   [SENTINEL] sentinel.insufficient_quorum — Only 1 Sentinel(s) reachable, but quorum is 2
-    Evidence: reachable_sentinels=1, quorum=2
-Warnings:
-  [SENTINEL] sentinel.failover_timeout_unusual — failover-timeout is unusually high: 180000 ms</code></pre>
+    Evidence: reachable_sentinels=1, quorum=2</code></pre>
 <div class="pager">
 <a class="prev" href="config-check.html">← config-check</a>
 <a class="next" href="analyze-cluster.html">analyze-cluster →</a>

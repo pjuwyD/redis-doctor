@@ -14,9 +14,9 @@ rules:
   server.evictions_occurring: { enabled: true }
 
   # memory
-  memory.high_usage: { enabled: true, warning_pct: 80, critical_pct: 90 }
+  memory.high_usage: { enabled: true }
   memory.high_usage_noeviction: { enabled: true, usage_pct: 85 }
-  memory.high_fragmentation: { enabled: true, warning_ratio: 1.5 }
+  memory.high_fragmentation: { enabled: true }
   memory.rss_overhead: { enabled: true }
 
   # keyspace
@@ -52,7 +52,7 @@ rules:
   streams.no_groups: { enabled: true }
 
   # clients
-  clients.idle_many: { enabled: true, idle_seconds: 3600, warning_count: 100, critical_count: 500 }
+  clients.idle_many: { enabled: true }
   clients.output_buffer_large: { enabled: true }
   clients.unnamed: { enabled: true }
   clients.same_ip_many: { enabled: true }
@@ -63,8 +63,8 @@ rules:
   slowlog.length_near_max: { enabled: true }
 
   # scripting
-  scripting.many_cached_scripts: { enabled: true, cached_scripts_warning: 1000 }
-  scripting.scripts_high_memory: { enabled: true, scripts_memory_warning_mb: 50 }
+  scripting.many_cached_scripts: { enabled: true }
+  scripting.scripts_high_memory: { enabled: true }
   scripting.long_running_script: { enabled: true }
   scripting.functions_registered: { enabled: true }
   scripting.eval_inline_repeated: { enabled: true }

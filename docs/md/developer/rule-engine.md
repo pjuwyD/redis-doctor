@@ -6,11 +6,11 @@ thresholds and the pipeline asks it whether a finding may be emitted.
 ## The rule pack
 
 `rules/default.yml` lists **every** finding ID with its default `enabled` state and
-optional default thresholds:
+the few limits that have no global threshold:
 
 ```yaml
 rules:
-  memory.high_usage: { enabled: true, warning_pct: 80, critical_pct: 90 }
+  memory.high_usage_noeviction: { enabled: true, usage_pct: 85 }
   server.recent_restart: { enabled: true }
   ...
 ```
@@ -29,8 +29,10 @@ default.yml  <  config "rules:" overrides
 
 and records `config.ignore.rules`. It exposes:
 
-- `get(rule_id) -> RuleConfig` — `.enabled` plus a `params` dict
-  (`rule.get("warning_pct", default)`).
+- `limits(rule_id) -> Thresholds` — the global thresholds with that rule's own limits
+  applied. An unknown or invalid limit raises `ConfigError` when the config is loaded.
+- `get(rule_id) -> RuleConfig` — `.enabled` plus a `params` dict, for the rare limit that
+  has no global threshold (`usage_pct`).
 - `is_active(rule_id) -> bool` — `enabled` **and** not in `ignore.rules`.
 
 ## How emission is gated
@@ -47,22 +49,19 @@ it — see [Configuration](../configuration.md#rules-enable-disable-override).
 
 ## Per-rule threshold overrides
 
-An analyzer that wants a per-rule override reads it from the engine, falling back
-to the global threshold:
+An analyzer reads thresholds for the rule it is about to report, so an override under
+`rules:` applies:
 
 ```python
-rule = ctx.rules.get("memory.high_usage")
-warning_pct = rule.get("warning_pct", ctx.config.thresholds.memory_warning_pct)
+limit = ctx.limits("streams.length_high").stream_length_warning
 ```
 
-Only `memory.high_usage`, `memory.high_usage_noeviction` and
-`memory.high_fragmentation` do this today. All other analyzers use the global
-`thresholds:` block, so limits set under `rules:` for them have no effect.
+`_RULE_THRESHOLDS` in `rule_engine.py` lists the thresholds each rule accepts.
 
 ## Adding a new rule
 
 1. Emit the finding from an analyzer with a new `category.name` ID.
-2. Add the ID to `rules/default.yml` with `{ enabled: true }` (and any default
-   threshold params).
+2. Add the ID to `rules/default.yml` with `{ enabled: true }`, and any threshold it uses
+   to `_RULE_THRESHOLDS`.
 3. Document it in the [findings catalog](../findings-catalog.md).
 4. Add a test asserting the ID and severity.

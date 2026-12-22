@@ -27,7 +27,7 @@ Accepted by every command that connects to Redis:
 <redis-url>                      redis://, rediss://, or unix:// (positional)
 --host --port --db --username --password
 --tls --tls-ca-cert --tls-cert --tls-key --tls-insecure
---socket-timeout (default 5)     --connect-timeout (default 5)
+--socket-timeout --connect-timeout   seconds, default 5 or connection.timeout_seconds
 --config <file>
 ```
 

@@ -8,7 +8,8 @@ Redis Doctor reads settings from, in increasing order of precedence:
 4. **CLI flags**
 
 A flag always wins over the file; the file always wins over the defaults. Unknown keys
-are ignored without a warning, so check the spelling if a setting has no effect.
+are ignored without a warning, so check the spelling if a setting has no effect. Under
+`rules:` and `expect:`, an unknown setting is an error.
 
 ## Environment variables
 
@@ -27,6 +28,13 @@ SMTP settings for the email notifier are also read from the environment:
 ## Full config file schema
 
 ```yaml
+connection:
+  timeout_seconds: 5        # connect and read timeout
+
+expect:
+  role: null                # master | replica: warn if the target is something else
+  replicas: false           # true: warn if a master has no replicas
+
 scan:
   sample_size: 10000        # max keys to sample
   count: 1000               # COUNT hint per SCAN iteration
@@ -116,9 +124,18 @@ limit is hit (`sample_size` reached or `max_seconds` elapsed). The report always
 states how many keys were scanned, the estimated total, and a confidence level.
 See the [keyspace sampler internals](developer/collectors.md#keyspace-sampler).
 
-[`scan-keys`](commands/scan-keys.md) also takes these as flags: `--sample-size`,
+[`scan-keys`](commands/scan-keys.md) takes these as flags: `--sample-size`,
 `--scan-count`, `--max-scan-seconds`, `--prefix-depth` and `--prefix-separators`.
-For `analyze`, set them in the config file.
+So does [`analyze`](commands/analyze.md).
+
+## Expectations
+
+Some setups are only wrong if you know what they should be. `expect.role` reports
+`server.role_unexpected` when the target has the other role, for example after a
+failover. `expect.replicas: true` reports `replication.no_replicas` for a master that has
+none. `analyze` and `config-check` take the same as `--expect-role` and
+`--expect-replicas`, and a [fleet file](commands/analyze.md#fleet-mode) can set them per
+target.
 
 ## Thresholds
 
@@ -148,7 +165,8 @@ rules:
     enabled: false
 ```
 
-Three rules also take their own limits here, which win over `thresholds:`:
+A rule also takes the thresholds the [findings catalog](findings-catalog.md) shows for it.
+They win over `thresholds:` and apply to that rule only:
 
 ```yaml
 rules:
@@ -157,9 +175,13 @@ rules:
     critical_pct: 85
   memory.high_usage_noeviction:
     usage_pct: 80
-  memory.high_fragmentation:
-    warning_ratio: 2.0
+  streams.many_inactive_consumers:
+    consumer_idle_warning_seconds: 86400
 ```
+
+Some have a shorter name here: `warning_pct` and `critical_pct` for `memory.high_usage`,
+`warning_ratio` for `memory.high_fragmentation`, and `idle_seconds`, `warning_count` and
+`critical_count` for `clients.idle_many`. `usage_pct` exists only here. A limit the rule doesn't use stops the run with exit code `4`.
 
 A finding is emitted only if its rule is enabled **and** its ID is not in
 `ignore.rules`. See the [rule engine](developer/rule-engine.md).

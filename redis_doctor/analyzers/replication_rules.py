@@ -19,7 +19,7 @@ class ReplicationAnalyzer(Analyzer):
         if data is None:
             return []
 
-        th = ctx.config.thresholds
+        th = ctx.limits("replication.lag_high")
         findings: list[Finding] = []
         is_replica = data.role == "slave"
 
@@ -71,7 +71,7 @@ class ReplicationAnalyzer(Analyzer):
                     findings, th, lag, role="master", who=f"{slave.get('ip')}:{slave.get('port')}"
                 )
 
-            if data.connected_slaves == 0 and ctx.options.get("expect_replicas"):
+            if data.connected_slaves == 0 and ctx.config.expect.replicas:
                 findings.append(
                     Finding(
                         id="replication.no_replicas",

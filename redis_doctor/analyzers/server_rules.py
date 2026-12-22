@@ -26,7 +26,7 @@ class ServerAnalyzer(Analyzer):
             return []
 
         findings: list[Finding] = []
-        th = ctx.config.thresholds
+        th = ctx.limits("server.blocked_clients")
 
         major = _major_version(info.redis_version)
         if major and major < 7:
@@ -63,16 +63,17 @@ class ServerAnalyzer(Analyzer):
                 )
             )
 
-        expect_role = ctx.options.get("expect_role")
-        if expect_role and info.role != expect_role:
+        expect_role = ctx.config.expect.role
+        role = "replica" if info.role == "slave" else info.role
+        if expect_role and role != expect_role:
             findings.append(
                 Finding(
                     id="server.role_unexpected",
-                    severity=Severity.INFO,
+                    severity=Severity.WARNING,
                     category=Category.SERVER,
-                    title=f"Role is {info.role}, expected {expect_role}",
+                    title=f"Role is {role}, expected {expect_role}",
                     explanation="The instance is serving a different role than expected.",
-                    evidence={"role": info.role, "expected": expect_role},
+                    evidence={"role": role, "expected": expect_role},
                     suggested_checks=["redis-cli INFO replication"],
                     suggested_fixes=["Verify failover state and client routing"],
                 )

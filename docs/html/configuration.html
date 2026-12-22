@@ -62,13 +62,20 @@
 <h1 id="configuration">Configuration<a class="anchor" href="#configuration">#</a></h1>
 <p>Redis Doctor reads settings from, in increasing order of precedence:</p>
 <ol><li><strong>Built-in defaults</strong></li><li><strong>A config file</strong> (<code>--config redis-doctor.yml</code> or <code>REDIS_DOCTOR_CONFIG</code>)</li><li><strong>Environment variables</strong></li><li><strong>CLI flags</strong></li></ol>
-<p>A flag always wins over the file; the file always wins over the defaults. Unknown keys are ignored without a warning, so check the spelling if a setting has no effect.</p>
+<p>A flag always wins over the file; the file always wins over the defaults. Unknown keys are ignored without a warning, so check the spelling if a setting has no effect. Under <code>rules:</code> and <code>expect:</code>, an unknown setting is an error.</p>
 <h2 id="environment-variables">Environment variables<a class="anchor" href="#environment-variables">#</a></h2>
 <div class="table-wrap"><table><thead><tr><th>Variable</th><th>Purpose</th></tr></thead><tbody><tr><td><code>REDIS_DOCTOR_PASSWORD</code></td><td>password used if <code>--password</code> is not given</td></tr><tr><td><code>REDIS_DOCTOR_USERNAME</code></td><td>username used if <code>--username</code> is not given</td></tr><tr><td><code>REDIS_DOCTOR_CONFIG</code></td><td>path to a config file if <code>--config</code> is not given</td></tr></tbody></table></div>
 <p>The username and password variables apply to targets given on the command line. Fleet files and the web dashboard take credentials from the URL only.</p>
 <p>SMTP settings for the email notifier are also read from the environment: <code>REDIS_DOCTOR_SMTP_HOST</code>, <code>REDIS_DOCTOR_SMTP_PORT</code>, <code>REDIS_DOCTOR_SMTP_FROM</code>.</p>
 <h2 id="full-config-file-schema">Full config file schema<a class="anchor" href="#full-config-file-schema">#</a></h2>
-<pre><code class="language-yaml">scan:
+<pre><code class="language-yaml">connection:
+  timeout_seconds: 5        # connect and read timeout
+
+expect:
+  role: null                # master | replica: warn if the target is something else
+  replicas: false           # true: warn if a master has no replicas
+
+scan:
   sample_size: 10000        # max keys to sample
   count: 1000               # COUNT hint per SCAN iteration
   max_seconds: 30           # hard cap on total scan time
@@ -143,7 +150,9 @@ suppress:
 <p>A ready-to-edit copy ships as <code>redis-doctor.example.yml</code>.</p>
 <h2 id="scan-sampling">Scan / sampling<a class="anchor" href="#scan-sampling">#</a></h2>
 <p>The keyspace is <strong>never fully scanned by default</strong>. Sampling stops as soon as any limit is hit (<code>sample_size</code> reached or <code>max_seconds</code> elapsed). The report always states how many keys were scanned, the estimated total, and a confidence level. See the <a href="developer/collectors.html#keyspace-sampler">keyspace sampler internals</a>.</p>
-<p><a href="commands/scan-keys.html"><code>scan-keys</code></a> also takes these as flags: <code>--sample-size</code>, <code>--scan-count</code>, <code>--max-scan-seconds</code>, <code>--prefix-depth</code> and <code>--prefix-separators</code>. For <code>analyze</code>, set them in the config file.</p>
+<p><a href="commands/scan-keys.html"><code>scan-keys</code></a> takes these as flags: <code>--sample-size</code>, <code>--scan-count</code>, <code>--max-scan-seconds</code>, <code>--prefix-depth</code> and <code>--prefix-separators</code>. So does <a href="commands/analyze.html"><code>analyze</code></a>.</p>
+<h2 id="expectations">Expectations<a class="anchor" href="#expectations">#</a></h2>
+<p>Some setups are only wrong if you know what they should be. <code>expect.role</code> reports <code>server.role_unexpected</code> when the target has the other role, for example after a failover. <code>expect.replicas: true</code> reports <code>replication.no_replicas</code> for a master that has none. <code>analyze</code> and <code>config-check</code> take the same as <code>--expect-role</code> and <code>--expect-replicas</code>, and a <a href="commands/analyze.html#fleet-mode">fleet file</a> can set them per target.</p>
 <h2 id="thresholds">Thresholds<a class="anchor" href="#thresholds">#</a></h2>
 <p>The <code>thresholds:</code> block holds every limit you can change. The <a href="findings-catalog.html">findings catalog</a> shows which finding uses which one. Limits listed there as plain numbers are fixed.</p>
 <h2 id="ttl-expectations">TTL expectations<a class="anchor" href="#ttl-expectations">#</a></h2>
@@ -154,15 +163,16 @@ suppress:
 <pre><code class="language-yaml">rules:
   server.recent_restart:
     enabled: false</code></pre>
-<p>Three rules also take their own limits here, which win over <code>thresholds:</code>:</p>
+<p>A rule also takes the thresholds the <a href="findings-catalog.html">findings catalog</a> shows for it. They win over <code>thresholds:</code> and apply to that rule only:</p>
 <pre><code class="language-yaml">rules:
   memory.high_usage:
     warning_pct: 70
     critical_pct: 85
   memory.high_usage_noeviction:
     usage_pct: 80
-  memory.high_fragmentation:
-    warning_ratio: 2.0</code></pre>
+  streams.many_inactive_consumers:
+    consumer_idle_warning_seconds: 86400</code></pre>
+<p>Some have a shorter name here: <code>warning_pct</code> and <code>critical_pct</code> for <code>memory.high_usage</code>, <code>warning_ratio</code> for <code>memory.high_fragmentation</code>, and <code>idle_seconds</code>, <code>warning_count</code> and <code>critical_count</code> for <code>clients.idle_many</code>. <code>usage_pct</code> exists only here. A limit the rule doesn&#x27;t use stops the run with exit code <code>4</code>.</p>
 <p>A finding is emitted only if its rule is enabled <strong>and</strong> its ID is not in <code>ignore.rules</code>. See the <a href="developer/rule-engine.html">rule engine</a>.</p>
 <h2 id="ignore">Ignore<a class="anchor" href="#ignore">#</a></h2>
 <pre><code class="language-yaml">ignore:

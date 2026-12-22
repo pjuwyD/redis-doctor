@@ -30,7 +30,7 @@ class ClientAnalyzer(Analyzer):
         if clients is None:
             return []
 
-        th = ctx.config.thresholds
+        th = ctx.limits("clients.idle_many")
         findings: list[Finding] = []
         total = len(clients)
         if total == 0:

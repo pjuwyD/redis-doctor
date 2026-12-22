@@ -16,9 +16,9 @@ class MyAnalyzer(Analyzer):
         data = ctx.collected.get("mymodule")
         if data is None:          # collector was skipped — degrade quietly
             return []
-        th = ctx.config.thresholds
+        limit = ctx.limits("mymodule.some_problem").some_threshold
         findings: list[Finding] = []
-        if data.some_metric > th.some_threshold:
+        if data.some_metric > limit:
             findings.append(Finding(
                 id="mymodule.some_problem",
                 severity=Severity.WARNING,
@@ -39,9 +39,8 @@ class MyAnalyzer(Analyzer):
   `None`, the collector was skipped — do not raise.
 - **Use stable IDs from the [catalog](../findings-catalog.md).** Tests assert on
   them; they are a contract.
-- **Read thresholds from config, do not hardcode.** Global thresholds live in
-  `ctx.config.thresholds`. For per-rule overrides, ask the rule engine:
-  `ctx.rules.get("mymodule.some_problem").get("warning_pct", default)` — see
+- **Read thresholds from config, do not hardcode.** `ctx.limits(rule_id)`
+  returns the thresholds with that rule's overrides applied, see
   [Rule engine](rule-engine.md).
 - **Make `evidence` machine-readable** (the numbers that triggered the finding).
   Put the human story in `explanation`.

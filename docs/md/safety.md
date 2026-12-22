@@ -45,7 +45,8 @@ commands like `XTRIM` or `XAUTOCLAIM`, but the tool never runs them.
 
 ## Always
 
-- **Every** Redis call is wrapped with a timeout (`--socket-timeout`, default 5s).
+- **Every** Redis call is wrapped with a timeout (`--socket-timeout` or
+  `connection.timeout_seconds`, default 5s).
 - **Credentials are redacted** from logs, reports, and the rendered target string.
   A password in a URL becomes `***`. `RedisTarget` stores only *whether* a password
   exists; the value is excluded from serialization entirely.

@@ -25,6 +25,10 @@ def _hms(ms: int) -> str:
     return f"{sec}s"
 
 
+def _idle_ms(ctx: RunContext, rule_id: str) -> int:
+    return ctx.limits(rule_id).consumer_idle_warning_seconds * 1000
+
+
 class StreamAnalyzer(Analyzer):
     name = "streams"
 
@@ -33,12 +37,11 @@ class StreamAnalyzer(Analyzer):
         if not streams:
             return []
 
-        th = ctx.config.thresholds
-        idle_ms_limit = th.consumer_idle_warning_seconds * 1000
+        length_limit = ctx.limits("streams.length_high").stream_length_warning
         findings: list[Finding] = []
 
         for st in streams:
-            if st.length > th.stream_length_warning:
+            if st.length > length_limit:
                 findings.append(
                     Finding(
                         id="streams.length_high",
@@ -78,12 +81,12 @@ class StreamAnalyzer(Analyzer):
                 )
 
             for g in st.groups:
-                self._group_findings(findings, th, idle_ms_limit, st, g)
+                self._group_findings(findings, ctx, st, g)
 
         return findings
 
-    def _group_findings(self, findings, th, idle_ms_limit, st, g) -> None:
-        if g.pending > th.stream_pending_warning:
+    def _group_findings(self, findings, ctx, st, g) -> None:
+        if g.pending > ctx.limits("streams.pending_high").stream_pending_warning:
             findings.append(
                 Finding(
                     id="streams.pending_high",
@@ -140,9 +143,8 @@ class StreamAnalyzer(Analyzer):
                 )
             )
 
-        idle_with_pending = [
-            c for c in g.consumer_list if c.idle_ms >= idle_ms_limit and c.pending > 0
-        ]
+        idle_ms = _idle_ms(ctx, "streams.idle_consumer_with_pending")
+        idle_with_pending = [c for c in g.consumer_list if c.idle_ms >= idle_ms and c.pending > 0]
         for c in idle_with_pending:
             findings.append(
                 Finding(
@@ -173,7 +175,8 @@ class StreamAnalyzer(Analyzer):
                 )
             )
 
-        inactive = [c for c in g.consumer_list if c.idle_ms >= idle_ms_limit]
+        idle_ms = _idle_ms(ctx, "streams.many_inactive_consumers")
+        inactive = [c for c in g.consumer_list if c.idle_ms >= idle_ms]
         if len(inactive) >= MANY_INACTIVE:
             findings.append(
                 Finding(

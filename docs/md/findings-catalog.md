@@ -14,7 +14,7 @@ numbers are fixed.
 |---|---|---|
 | `server.version_outdated` | warning | major version < 7 |
 | `server.recent_restart` | info | uptime < 1h |
-| `server.role_unexpected` | info | role differs from an expected one; no command sets this yet, so it is never reported |
+| `server.role_unexpected` | warning | role differs from [`expect.role`](configuration.md#expectations) or `--expect-role` |
 | `server.high_client_count` | warning/critical | connected clients ≥ 80% / 95% of maxclients |
 | `server.blocked_clients` | warning/critical | blocked clients ≥ `blocked_client_warning` (1) / `blocked_client_critical` (100) |
 | `server.evictions_occurring` | warning | evicted_keys > 0 |
@@ -72,7 +72,7 @@ numbers are fixed.
 | `streams.idle_consumer_with_pending` | critical | consumer idle > `consumer_idle_warning_seconds` (3600) with pending messages |
 | `streams.no_consumers` | critical | a group on a non-empty stream has no consumers |
 | `streams.lag_high` | warning | group is at least 1,000 entries behind |
-| `streams.many_inactive_consumers` | warning | at least 5 idle consumers in one group |
+| `streams.many_inactive_consumers` | warning | at least 5 consumers in one group idle > `consumer_idle_warning_seconds` (3600) |
 | `streams.no_groups` | warning | stream exists with no consumer groups |
 
 ## clients
@@ -119,7 +119,7 @@ cache count and memory are available; Functions (Redis 7.0+) are listed by name.
 |---|---|---|
 | `config.no_maxmemory` | warning | maxmemory unset |
 | `config.risky_eviction_policy` | warning | maxmemory is set and the policy is `noeviction` |
-| `config.timeout_zero_with_idle` | warning | `timeout=0` with at least `idle_client_warning_count` (100) idle clients |
+| `config.timeout_zero_with_idle` | warning | `timeout=0` with at least `idle_client_warning_count` (100) clients idle over `idle_client_warning_seconds` (3600) |
 | `config.tcp_keepalive_bad` | info | keepalive disabled or above 600 seconds |
 | `config.slowlog_disabled` | warning | slowlog disabled or threshold above 1 second |
 
@@ -139,7 +139,7 @@ cache count and memory are available; Functions (Redis 7.0+) are listed by name.
 |---|---|---|
 | `replication.link_down` | critical | replica link != up |
 | `replication.lag_high` | warning/critical | replica lag ≥ `replica_lag_warning_seconds` (30) / `replica_lag_critical_seconds` (120) |
-| `replication.no_replicas` | warning | master has 0 replicas when some are expected; no command sets this yet, so it is never reported |
+| `replication.no_replicas` | warning | master has 0 replicas, with [`expect.replicas`](configuration.md#expectations) or `--expect-replicas` set |
 | `replication.replica_writable` | critical | replica is not read-only |
 
 ## security
@@ -158,7 +158,7 @@ cache count and memory are available; Functions (Redis 7.0+) are listed by name.
 | `sentinel.replica_lag_high` | critical | replica's link to the master down for `replica_lag_critical_seconds` (120) or more |
 | `sentinel.master_disagreement` | critical | sentinels disagree on the master |
 | `sentinel.unreachable_replica` | warning | a replica is unreachable |
-| `sentinel.failover_timeout_unusual` | warning | failover-timeout of 60 seconds or more |
+| `sentinel.failover_timeout_unusual` | warning | failover-timeout over 180 seconds, the Sentinel default |
 
 ## cluster
 

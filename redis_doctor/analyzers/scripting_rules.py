@@ -19,11 +19,10 @@ class ScriptingAnalyzer(Analyzer):
         if data is None:
             return []
 
-        th = ctx.config.thresholds
         findings: list[Finding] = []
 
         cached = data.get("cached_scripts", 0)
-        if cached > th.cached_scripts_warning:
+        if cached > ctx.limits("scripting.many_cached_scripts").cached_scripts_warning:
             findings.append(
                 Finding(
                     id="scripting.many_cached_scripts",
@@ -47,7 +46,7 @@ class ScriptingAnalyzer(Analyzer):
             )
 
         mem = data.get("scripts_memory", 0)
-        limit = th.scripts_memory_warning_mb * 1024 * 1024
+        limit = ctx.limits("scripting.scripts_high_memory").scripts_memory_warning_mb * 1024 * 1024
         if mem > limit:
             findings.append(
                 Finding(
@@ -113,16 +112,16 @@ class ScriptingAnalyzer(Analyzer):
                 )
             )
 
-        findings.extend(self._eval_inline(ctx, th))
+        findings.extend(self._eval_inline(ctx))
         return findings
 
-    def _eval_inline(self, ctx: RunContext, th) -> list[Finding]:
+    def _eval_inline(self, ctx: RunContext) -> list[Finding]:
         slowlog = ctx.collected.get("slowlog")
         if not slowlog:
             return []
         entries = slowlog.get("entries", [])
         inline = sum(1 for e in entries if e.command == "EVAL")
-        if inline >= th.eval_inline_warning:
+        if inline >= ctx.limits("scripting.eval_inline_repeated").eval_inline_warning:
             return [
                 Finding(
                     id="scripting.eval_inline_repeated",

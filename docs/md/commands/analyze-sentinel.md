@@ -14,14 +14,23 @@ redis-doctor analyze-sentinel \
 ```text
 --sentinel-node host:port    (repeatable, required)
 --master-name <name>         (required)
---sentinel-password <password>   (if the Sentinels need one)
+--username --password        (of the Sentinels, if they need them)
+--sentinel-password <password>   (same as --password, and wins over it)
+--tls --tls-ca-cert --tls-cert --tls-key --tls-insecure
+--socket-timeout --connect-timeout
 --format terminal|markdown|json   --output <path>
 --fail-on none|warning|critical   --no-fail
 --config <file>
 ```
 
-It connects to the Sentinel nodes only, not to Redis itself, and without TLS or an ACL
-username.
+It connects to the Sentinel nodes only, not to Redis itself, so give it the Sentinels'
+credentials. `REDIS_DOCTOR_USERNAME` and `REDIS_DOCTOR_PASSWORD` are not used here.
+
+List every Sentinel you have. The quorum check counts only the nodes you pass, so passing
+one of three reports `sentinel.insufficient_quorum`.
+
+A Sentinel that can't be reached is listed under "Skipped". If none of them knows the
+master, the command exits `3`.
 
 ## What it checks
 
@@ -42,6 +51,4 @@ redis-doctor analyze-sentinel --sentinel-node 127.0.0.1:26379 --master-name myma
 Critical findings:
   [SENTINEL] sentinel.insufficient_quorum — Only 1 Sentinel(s) reachable, but quorum is 2
     Evidence: reachable_sentinels=1, quorum=2
-Warnings:
-  [SENTINEL] sentinel.failover_timeout_unusual — failover-timeout is unusually high: 180000 ms
 ```

@@ -31,7 +31,7 @@ class ConfigAnalyzer(Analyzer):
         if values is None:
             return []
 
-        th = ctx.config.thresholds
+        th = ctx.limits("config.timeout_zero_with_idle")
         findings: list[Finding] = []
 
         maxmemory = _int(values, "maxmemory")

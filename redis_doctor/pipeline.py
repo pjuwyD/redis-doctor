@@ -41,7 +41,7 @@ from .collectors.scripting import ScriptingCollector
 from .collectors.security import SecurityCollector
 from .collectors.slowlog import SlowlogCollector
 from .collectors.streams import StreamCollector
-from .config import Config
+from .config import Config, Thresholds
 from .connection import SafeRedis
 from .models.finding import Finding, Severity
 from .models.report import Report, ReportSummary, SkippedModule
@@ -65,6 +65,10 @@ class RunContext:
 
     def skip(self, module: str, reason: str) -> None:
         self.skipped.append(SkippedModule(module=module, reason=reason))
+
+    def limits(self, rule_id: str) -> Thresholds:
+        """Thresholds for one rule, including its own overrides."""
+        return (self.rules or RuleEngine.from_config(self.config)).limits(rule_id)
 
     def info_fields(self) -> dict[str, Any]:
         """Return parsed INFO fields, fetching once and caching on first use."""

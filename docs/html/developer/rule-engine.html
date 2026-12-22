@@ -62,9 +62,9 @@
 <h1 id="rule-engine">Rule engine<a class="anchor" href="#rule-engine">#</a></h1>
 <p><code>rule_engine.py</code> decouples detection logic from policy. Analyzers ask it for thresholds and the pipeline asks it whether a finding may be emitted.</p>
 <h2 id="the-rule-pack">The rule pack<a class="anchor" href="#the-rule-pack">#</a></h2>
-<p><code>rules/default.yml</code> lists <strong>every</strong> finding ID with its default <code>enabled</code> state and optional default thresholds:</p>
+<p><code>rules/default.yml</code> lists <strong>every</strong> finding ID with its default <code>enabled</code> state and the few limits that have no global threshold:</p>
 <pre><code class="language-yaml">rules:
-  memory.high_usage: { enabled: true, warning_pct: 80, critical_pct: 90 }
+  memory.high_usage_noeviction: { enabled: true, usage_pct: 85 }
   server.recent_restart: { enabled: true }
   ...</code></pre>
 <p>The pack is bundled into the wheel (and the PyInstaller binary) at <code>redis_doctor/rules/default.yml</code>; the engine also finds it in the source tree during development.</p>
@@ -72,18 +72,17 @@
 <p><code>RuleEngine.from_config(config)</code> merges, per rule ID:</p>
 <pre><code class="language-text">default.yml  &lt;  config &quot;rules:&quot; overrides</code></pre>
 <p>and records <code>config.ignore.rules</code>. It exposes:</p>
-<ul><li><code>get(rule_id) -&gt; RuleConfig</code> — <code>.enabled</code> plus a <code>params</code> dict (<code>rule.get(&quot;warning_pct&quot;, default)</code>).</li><li><code>is_active(rule_id) -&gt; bool</code> — <code>enabled</code> <strong>and</strong> not in <code>ignore.rules</code>.</li></ul>
+<ul><li><code>limits(rule_id) -&gt; Thresholds</code> — the global thresholds with that rule&#x27;s own limits applied. An unknown or invalid limit raises <code>ConfigError</code> when the config is loaded.</li><li><code>get(rule_id) -&gt; RuleConfig</code> — <code>.enabled</code> plus a <code>params</code> dict, for the rare limit that has no global threshold (<code>usage_pct</code>).</li><li><code>is_active(rule_id) -&gt; bool</code> — <code>enabled</code> <strong>and</strong> not in <code>ignore.rules</code>.</li></ul>
 <h2 id="how-emission-is-gated">How emission is gated<a class="anchor" href="#how-emission-is-gated">#</a></h2>
 <p>The pipeline filters every analyzer&#x27;s output:</p>
 <pre><code class="language-python">findings = [f for f in findings if engine.is_active(f.id)]</code></pre>
 <p>So an analyzer always emits; the engine decides what survives. Disabling a rule (<code>rules.&lt;id&gt;.enabled: false</code>) and ignoring it (<code>ignore.rules: [&lt;id&gt;]</code>) both remove it — see <a href="../configuration.html#rules-enable-disable-override">Configuration</a>.</p>
 <h2 id="per-rule-threshold-overrides">Per-rule threshold overrides<a class="anchor" href="#per-rule-threshold-overrides">#</a></h2>
-<p>An analyzer that wants a per-rule override reads it from the engine, falling back to the global threshold:</p>
-<pre><code class="language-python">rule = ctx.rules.get(&quot;memory.high_usage&quot;)
-warning_pct = rule.get(&quot;warning_pct&quot;, ctx.config.thresholds.memory_warning_pct)</code></pre>
-<p>Only <code>memory.high_usage</code>, <code>memory.high_usage_noeviction</code> and <code>memory.high_fragmentation</code> do this today. All other analyzers use the global <code>thresholds:</code> block, so limits set under <code>rules:</code> for them have no effect.</p>
+<p>An analyzer reads thresholds for the rule it is about to report, so an override under <code>rules:</code> applies:</p>
+<pre><code class="language-python">limit = ctx.limits(&quot;streams.length_high&quot;).stream_length_warning</code></pre>
+<p><code>_RULE_THRESHOLDS</code> in <code>rule_engine.py</code> lists the thresholds each rule accepts.</p>
 <h2 id="adding-a-new-rule">Adding a new rule<a class="anchor" href="#adding-a-new-rule">#</a></h2>
-<ol><li>Emit the finding from an analyzer with a new <code>category.name</code> ID.</li><li>Add the ID to <code>rules/default.yml</code> with <code>{ enabled: true }</code> (and any default threshold params).</li><li>Document it in the <a href="../findings-catalog.html">findings catalog</a>.</li><li>Add a test asserting the ID and severity.</li></ol>
+<ol><li>Emit the finding from an analyzer with a new <code>category.name</code> ID.</li><li>Add the ID to <code>rules/default.yml</code> with <code>{ enabled: true }</code>, and any threshold it uses to <code>_RULE_THRESHOLDS</code>.</li><li>Document it in the <a href="../findings-catalog.html">findings catalog</a>.</li><li>Add a test asserting the ID and severity.</li></ol>
 <div class="pager">
 <a class="prev" href="analyzers.html">← Analyzers</a>
 <a class="next" href="adding-a-module.html">Adding a module →</a>

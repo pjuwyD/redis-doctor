@@ -66,7 +66,7 @@
 <p>Runs the <code>config</code>, <code>persistence</code>, and <code>replication</code> analyzers (plus the <code>server</code> module so the summary header is populated). Useful as a fast, key-independent safety check that does not sample the keyspace.</p>
 <p>Emits findings from the <a href="../findings-catalog.html#config">config</a>, <a href="../findings-catalog.html#persistence">persistence</a>, and <a href="../findings-catalog.html#replication">replication</a> categories.</p>
 <h2 id="flags">Flags<a class="anchor" href="#flags">#</a></h2>
-<p><a href="index.html#connection-flags">Connection flags</a> plus <code>--format</code>, <code>--output</code>, <code>--fail-on</code>, <code>--no-fail</code>.</p>
+<p><a href="index.html#connection-flags">Connection flags</a> plus <code>--format</code>, <code>--output</code>, <code>--fail-on</code>, <code>--no-fail</code>, and <code>--expect-role</code> and <code>--expect-replicas</code> from <a href="analyze.html#flags"><code>analyze</code></a>.</p>
 <h2 id="example">Example<a class="anchor" href="#example">#</a></h2>
 <pre><code class="language-bash">redis-doctor config-check redis://localhost:6379</code></pre>
 <pre><code class="language-text">Health score: 90/100

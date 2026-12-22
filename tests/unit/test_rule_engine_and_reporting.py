@@ -41,7 +41,7 @@ def _report(findings):
 def test_rule_engine_loads_defaults():
     engine = RuleEngine.from_config(Config())
     assert engine.is_active("memory.high_usage")
-    assert engine.get("memory.high_usage").get("warning_pct") == 80
+    assert engine.limits("memory.high_usage").memory_warning_pct == 80
 
 
 def test_rule_engine_disable_via_rules():
@@ -60,7 +60,7 @@ def test_rule_engine_ignore_rules():
 def test_rule_engine_param_override():
     cfg = Config(rules={"memory.high_usage": {"warning_pct": 50}})
     engine = RuleEngine.from_config(cfg)
-    assert engine.get("memory.high_usage").get("warning_pct") == 50
+    assert engine.limits("memory.high_usage").memory_warning_pct == 50
 
 
 def test_compute_exit_codes():

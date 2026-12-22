@@ -107,8 +107,8 @@ acknowledged for a window without breaking a CI gate.
 
 This is the contract CI relies on — see [CI integration](guides/ci.md).
 
-[Fleet runs](commands/analyze.md#fleet-mode) are the exception: they exit `0` whatever
-was found.
+A [fleet run](commands/analyze.md#fleet-mode) exits with the worst result of its targets.
+With `--fail-on` set, a target that can't be reached makes it `3`.
 
 ## Skipped modules
 

@@ -72,9 +72,9 @@ class MyAnalyzer(Analyzer):
         data = ctx.collected.get(&quot;mymodule&quot;)
         if data is None:          # collector was skipped — degrade quietly
             return []
-        th = ctx.config.thresholds
+        limit = ctx.limits(&quot;mymodule.some_problem&quot;).some_threshold
         findings: list[Finding] = []
-        if data.some_metric &gt; th.some_threshold:
+        if data.some_metric &gt; limit:
             findings.append(Finding(
                 id=&quot;mymodule.some_problem&quot;,
                 severity=Severity.WARNING,
@@ -88,7 +88,7 @@ class MyAnalyzer(Analyzer):
             ))
         return findings</code></pre>
 <h2 id="rules-to-follow">Rules to follow<a class="anchor" href="#rules-to-follow">#</a></h2>
-<ul><li><strong>Return <code>[]</code> when your input is missing.</strong> If <code>ctx.collected.get(name)</code> is <code>None</code>, the collector was skipped — do not raise.</li><li><strong>Use stable IDs from the <a href="../findings-catalog.html">catalog</a>.</strong> Tests assert on them; they are a contract.</li><li><strong>Read thresholds from config, do not hardcode.</strong> Global thresholds live in <code>ctx.config.thresholds</code>. For per-rule overrides, ask the rule engine: <code>ctx.rules.get(&quot;mymodule.some_problem&quot;).get(&quot;warning_pct&quot;, default)</code> — see <a href="rule-engine.html">Rule engine</a>.</li><li><strong>Make <code>evidence</code> machine-readable</strong> (the numbers that triggered the finding). Put the human story in <code>explanation</code>.</li><li><strong><code>affected</code> holds user data</strong> (key names, prefixes, client addresses). The renderers treat these as plain text so they are never interpreted as markup.</li><li><strong>Enable/ignore is not your concern.</strong> The pipeline filters emitted findings through <code>RuleEngine.is_active(id)</code>. Just emit; the engine decides.</li></ul>
+<ul><li><strong>Return <code>[]</code> when your input is missing.</strong> If <code>ctx.collected.get(name)</code> is <code>None</code>, the collector was skipped — do not raise.</li><li><strong>Use stable IDs from the <a href="../findings-catalog.html">catalog</a>.</strong> Tests assert on them; they are a contract.</li><li><strong>Read thresholds from config, do not hardcode.</strong> <code>ctx.limits(rule_id)</code> returns the thresholds with that rule&#x27;s overrides applied, see <a href="rule-engine.html">Rule engine</a>.</li><li><strong>Make <code>evidence</code> machine-readable</strong> (the numbers that triggered the finding). Put the human story in <code>explanation</code>.</li><li><strong><code>affected</code> holds user data</strong> (key names, prefixes, client addresses). The renderers treat these as plain text so they are never interpreted as markup.</li><li><strong>Enable/ignore is not your concern.</strong> The pipeline filters emitted findings through <code>RuleEngine.is_active(id)</code>. Just emit; the engine decides.</li></ul>
 <h2 id="severity">Severity<a class="anchor" href="#severity">#</a></h2>
 <p>Pick severity by impact, and let thresholds decide the boundary:</p>
 <ul><li><strong>critical</strong> — imminent data loss, write rejection, or outage (e.g. <code>memory.high_usage_noeviction</code>, <code>ttl.locks_without_ttl</code>, <code>persistence.rdb_failed</code>).</li><li><strong>warning</strong> — a real risk that is not yet an outage.</li><li><strong>info</strong> — context worth noting, no score penalty.</li></ul>

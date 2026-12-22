@@ -28,9 +28,10 @@ class BigKeyAnalyzer(Analyzer):
         if data is None or not data.sample.keys:
             return []
 
-        th = ctx.config.thresholds
-        big_bytes = int(th.big_key_mb * 1024 * 1024)
-        huge_bytes = int(th.huge_key_mb * 1024 * 1024)
+        big_bytes = int(ctx.limits("bigkey.big_memory").big_key_mb * 1024 * 1024)
+        huge_bytes = int(ctx.limits("bigkey.huge_memory").huge_key_mb * 1024 * 1024)
+        large_count = ctx.limits("bigkey.large_collection").large_collection
+        huge_count = ctx.limits("bigkey.huge_collection").huge_collection
 
         findings: list[Finding] = []
         # Largest keys first so the cap keeps the worst offenders.
@@ -52,11 +53,11 @@ class BigKeyAnalyzer(Analyzer):
                 findings.append(self._mem_finding(ki, mem, Severity.WARNING, "big_memory"))
 
             if ki.type in _COLLECTION_TYPES:
-                if count > th.huge_collection:
+                if count > huge_count:
                     findings.append(
                         self._coll_finding(ki, count, Severity.CRITICAL, "huge_collection")
                     )
-                elif count > th.large_collection:
+                elif count > large_count:
                     findings.append(
                         self._coll_finding(ki, count, Severity.WARNING, "large_collection")
                     )

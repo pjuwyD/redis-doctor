@@ -22,6 +22,7 @@ from ..errors import RedisDoctorError
 from ..history.diff import diff_reports
 from ..history.store import HistoryStore
 from ..models.report import Report
+from ..models.target import RedisTarget
 from ..output.markdown import render_markdown
 from ..pipeline import run_pipeline
 
@@ -62,9 +63,13 @@ class SuppressRequest(BaseModel):
     reason: str = ""
 
 
+def _target(url: str, config: Config, db: int | None = None) -> RedisTarget:
+    timeout = config.connection.timeout_seconds
+    return parse_target(url, db=db, socket_timeout=timeout, connect_timeout=timeout)
+
+
 def analyze_target(target_url: str, config: Config, suppressions: list | None = None) -> Report:
-    target = parse_target(target_url)
-    safe = connect(target)
+    safe = connect(_target(target_url, config))
     try:
         return run_pipeline(safe, config, suppressions=suppressions)
     finally:
@@ -224,7 +229,7 @@ def create_app(config: Config | None = None, fleet: list[dict] | None = None) ->
 
         # `db` selects a specific logical DB (chosen at connect time; SELECT is
         # never issued). None keeps whatever the target URL specifies.
-        safe = connect(parse_target(req.target, db=req.db))
+        safe = connect(_target(req.target, cfg, req.db))
         try:
             return scan_page(safe, match=req.match, cursor=req.cursor, count=req.count)
         finally:
@@ -236,7 +241,7 @@ def create_app(config: Config | None = None, fleet: list[dict] | None = None) ->
 
         # Full value reads require an unlocked connection; the lock is enforced at
         # the safety layer, not just in the UI.
-        safe = connect(parse_target(req.target, db=req.db), allow_expensive=req.full)
+        safe = connect(_target(req.target, cfg, req.db), allow_expensive=req.full)
         try:
             return key_detail(safe, req.key, full=req.full)
         finally:
@@ -248,7 +253,7 @@ def create_app(config: Config | None = None, fleet: list[dict] | None = None) ->
 
         # `full` includes Function source code (FUNCTION LIST WITHCODE) and needs
         # the same unlock as full value reads.
-        safe = connect(parse_target(req.target, db=req.db), allow_expensive=req.full)
+        safe = connect(_target(req.target, cfg, req.db), allow_expensive=req.full)
         try:
             return function_overview(safe, full=req.full)
         finally:

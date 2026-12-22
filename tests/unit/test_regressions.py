@@ -199,9 +199,9 @@ def test_nofailover_replica_is_not_failed():
 
 def test_user_threshold_beats_shipped_pack():
     cfg = Config.model_validate({"thresholds": {"memory_warning_pct": 50}})
-    assert RuleEngine.from_config(cfg).get("memory.high_usage").get("warning_pct") == 50
+    assert RuleEngine.from_config(cfg).limits("memory.high_usage").memory_warning_pct == 50
     cfg.rules = {"memory.high_usage": {"warning_pct": 60}}
-    assert RuleEngine.from_config(cfg).get("memory.high_usage").get("warning_pct") == 60
+    assert RuleEngine.from_config(cfg).limits("memory.high_usage").memory_warning_pct == 60
 
 
 def test_diff_separates_groups_of_one_stream():

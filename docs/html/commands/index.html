@@ -67,7 +67,7 @@
 <pre><code class="language-text">&lt;redis-url&gt;                      redis://, rediss://, or unix:// (positional)
 --host --port --db --username --password
 --tls --tls-ca-cert --tls-cert --tls-key --tls-insecure
---socket-timeout (default 5)     --connect-timeout (default 5)
+--socket-timeout --connect-timeout   seconds, default 5 or connection.timeout_seconds
 --config &lt;file&gt;</code></pre>
 <p>A <code>&lt;redis-url&gt;</code> and explicit flags can be combined; flags override the URL. Passwords also come from <code>REDIS_DOCTOR_PASSWORD</code>. The password is never printed — see <a href="../safety.html">Safety</a>.</p>
 <h3 id="tls">TLS<a class="anchor" href="#tls">#</a></h3>

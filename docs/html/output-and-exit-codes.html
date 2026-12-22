@@ -114,7 +114,7 @@ clamp to [0, 100]</code></pre>
 <p><code>--fail-on</code> accepts <code>none</code> (default — always exit 0 on a successful run), <code>warning</code>, or <code>critical</code>. <code>--no-fail</code> forces exit 0 regardless of findings.</p>
 <div class="table-wrap"><table><thead><tr><th><code>--fail-on</code></th><th>criticals present</th><th>only warnings present</th><th>clean</th></tr></thead><tbody><tr><td><code>none</code></td><td>0</td><td>0</td><td>0</td></tr><tr><td><code>warning</code></td><td>2</td><td>1</td><td>0</td></tr><tr><td><code>critical</code></td><td>2</td><td>0</td><td>0</td></tr></tbody></table></div>
 <p>This is the contract CI relies on — see <a href="guides/ci.html">CI integration</a>.</p>
-<p><a href="commands/analyze.html#fleet-mode">Fleet runs</a> are the exception: they exit <code>0</code> whatever was found.</p>
+<p>A <a href="commands/analyze.html#fleet-mode">fleet run</a> exits with the worst result of its targets. With <code>--fail-on</code> set, a target that can&#x27;t be reached makes it <code>3</code>.</p>
 <h2 id="skipped-modules">Skipped modules<a class="anchor" href="#skipped-modules">#</a></h2>
 <p>When a command is unavailable (ACL restriction, old version, missing module) the analyzer records a <em>skipped module</em> note and the run continues. These appear under <code>skipped</code> in JSON and a &quot;Skipped&quot; section in the terminal output, e.g.:</p>
 <pre><code class="language-text">Skipped:

@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ..connection import SafeRedis, connect
+from ..models.server import ServerInfo
 from ..models.target import RedisTarget
+from .info import build_server_info, parse_info
 
 TOTAL_SLOTS = 16384
 
@@ -49,6 +51,7 @@ class ClusterData:
     known_nodes: int = 0
     size: int = 0
     nodes: list[ClusterNode] = field(default_factory=list)
+    server: ServerInfo = field(default_factory=ServerInfo)  # the node we connected to
 
     @property
     def uncovered_slots(self) -> int:
@@ -105,14 +108,10 @@ def _enrich_node(node: ClusterNode, seed: RedisTarget, password: str | None) -> 
                     "db": 0,
                     "socket_path": None,
                     "password": password or seed.password,
-                    "socket_timeout": 3,
-                    "connect_timeout": 3,
                 }
             )
         )
         info = sr.execute("INFO", "all")
-        from .info import parse_info
-
         fields = parse_info(info) if isinstance(info, str) else dict(info)
         node.used_memory = int(fields.get("used_memory", 0) or 0)
         node.clients = int(fields.get("connected_clients", 0) or 0)
@@ -124,7 +123,9 @@ def _enrich_node(node: ClusterNode, seed: RedisTarget, password: str | None) -> 
 
 def collect_cluster(redis_conn: SafeRedis, password: str | None = None) -> ClusterData:
     data = ClusterData()
-    fields = redis_conn.client.info("cluster") if hasattr(redis_conn.client, "info") else {}
+    raw = redis_conn.execute("INFO", "all")
+    fields = parse_info(raw) if isinstance(raw, str) else dict(raw)
+    data.server = build_server_info(fields)
     enabled = str(fields.get("cluster_enabled", 0)) in ("1", "True", "true")
     data.enabled = enabled
     if not enabled:

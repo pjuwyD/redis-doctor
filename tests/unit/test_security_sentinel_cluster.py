@@ -91,7 +91,7 @@ def test_sentinel_unreachable_replica_and_failover_timeout():
         master_name="m",
         quorum=1,
         reachable_sentinels=1,
-        failover_timeout_ms=180000,
+        failover_timeout_ms=180001,
         replicas=[SentinelReplica(addr="r:6379", flags="slave,s_down", reachable=False)],
     )
     f = _ids(analyze_sentinel(topo, Config()))

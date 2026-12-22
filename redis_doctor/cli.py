@@ -9,11 +9,11 @@ from rich.console import Console
 from rich.markup import escape
 
 from . import __version__
-from .config import ENV_PASSWORD, ENV_USERNAME, load_config
+from .config import ENV_PASSWORD, ENV_USERNAME, Config, ExpectConfig, load_config
 from .connection import connect, parse_target, redact_url
 from .errors import ConfigError, ExitCode, RedisDoctorError
 from .logging import configure as configure_logging
-from .models.report import Report
+from .models.report import Report, SkippedModule
 from .output import json_out, terminal
 from .pipeline import run_pipeline
 
@@ -32,7 +32,16 @@ err_console = Console(stderr=True, emoji=False)
 # --- shared option groups -------------------------------------------------
 
 
+def _timeouts(cfg: Config, socket_timeout: float | None, connect_timeout: float | None) -> dict:
+    default = cfg.connection.timeout_seconds
+    return {
+        "socket_timeout": default if socket_timeout is None else socket_timeout,
+        "connect_timeout": default if connect_timeout is None else connect_timeout,
+    }
+
+
 def _resolve_target(
+    cfg: Config,
     url: str | None,
     host: str | None,
     port: int | None,
@@ -44,8 +53,8 @@ def _resolve_target(
     tls_cert: str | None,
     tls_key: str | None,
     tls_insecure: bool,
-    socket_timeout: float,
-    connect_timeout: float,
+    socket_timeout: float | None,
+    connect_timeout: float | None,
 ):
     username = username or os.environ.get(ENV_USERNAME)
     password = password or os.environ.get(ENV_PASSWORD)
@@ -61,8 +70,7 @@ def _resolve_target(
         tls_cert=tls_cert,
         tls_key=tls_key,
         tls_insecure=tls_insecure,
-        socket_timeout=socket_timeout,
-        connect_timeout=connect_timeout,
+        **_timeouts(cfg, socket_timeout, connect_timeout),
     )
 
 
@@ -108,12 +116,23 @@ def _scan_overrides(
     return {k: v for k, v in mapping.items() if v is not None}
 
 
+def _expect(cfg: Config, role: str | None, replicas: bool) -> ExpectConfig:
+    """The config's expectations, overridden by --expect-role / --expect-replicas."""
+    if role not in (None, "master", "replica"):
+        raise ConfigError(f"invalid --expect-role value: {role!r} (use master or replica)")
+    return ExpectConfig(role=role or cfg.expect.role, replicas=replicas or cfg.expect.replicas)
+
+
+def _check_fail_on(fail_on: str) -> None:
+    if fail_on not in ("none", "warning", "critical"):
+        raise ConfigError(f"invalid --fail-on value: {fail_on!r}")
+
+
 def compute_exit_code(report: Report, fail_on: str, no_fail: bool) -> int:
     """Map findings to the exit-code contract (Section 7.4)."""
     if no_fail or fail_on == "none":
         return ExitCode.SUCCESS
-    if fail_on not in ("warning", "critical"):
-        raise ConfigError(f"invalid --fail-on value: {fail_on!r}")
+    _check_fail_on(fail_on)
     if report.summary.critical > 0:
         return ExitCode.FINDINGS_CRITICAL
     if fail_on == "warning" and report.summary.warning > 0:
@@ -166,14 +185,17 @@ def run_and_emit(
     options: dict | None = None,
     scan_overrides: dict | None = None,
     disable_dependencies: bool = False,
+    expect_role: str | None = None,
+    expect_replicas: bool = False,
 ) -> int:
     """Shared body for analysis subcommands: connect, run pipeline, emit, exit code."""
     cfg = load_config(config)
     if scan_overrides:
         cfg.scan = cfg.scan.model_copy(update=scan_overrides)
+    cfg.expect = _expect(cfg, expect_role, expect_replicas)
     resolved_fmt = fmt or cfg.output.format
     resolved_fail_on = fail_on or cfg.output.fail_on
-    target = _resolve_target(**conn)
+    target = _resolve_target(cfg, **conn)
     suppressions = _active_suppressions(cfg)
     safe = connect(target)
     try:
@@ -222,8 +244,12 @@ def analyze(
     tls_insecure: bool = typer.Option(
         False, "--tls-insecure", help="do not verify the server certificate"
     ),
-    socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
-    connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
+    socket_timeout: float | None = typer.Option(
+        None, "--socket-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
+    connect_timeout: float | None = typer.Option(
+        None, "--connect-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
     config: str | None = typer.Option(None, "--config"),
     fmt: str | None = typer.Option(None, "--format"),
     output: str | None = typer.Option(None, "--output"),
@@ -231,6 +257,17 @@ def analyze(
     no_fail: bool = typer.Option(False, "--no-fail"),
     only: str | None = typer.Option(None, "--only", help="run only these modules"),
     skip: str | None = typer.Option(None, "--skip", help="skip these modules"),
+    sample_size: int | None = typer.Option(None, "--sample-size"),
+    scan_count: int | None = typer.Option(None, "--scan-count"),
+    max_scan_seconds: float | None = typer.Option(None, "--max-scan-seconds"),
+    prefix_depth: int | None = typer.Option(None, "--prefix-depth"),
+    prefix_separators: str | None = typer.Option(None, "--prefix-separators"),
+    expect_role: str | None = typer.Option(
+        None, "--expect-role", help="warn unless the role is this: master or replica"
+    ),
+    expect_replicas: bool = typer.Option(
+        False, "--expect-replicas", help="warn if a master has no replicas"
+    ),
     fleet: str | None = typer.Option(None, "--fleet", help="fleet YAML of targets"),
 ) -> None:
     """Full diagnostic run (the primary command)."""
@@ -251,9 +288,25 @@ def analyze(
         connect_timeout=connect_timeout,
     )
 
+    scan_overrides = _scan_overrides(
+        sample_size, scan_count, max_scan_seconds, prefix_depth, prefix_separators
+    )
+
     def body() -> int:
         if fleet:
-            return _run_fleet(fleet, config, fmt, output)
+            return _run_fleet(
+                fleet,
+                config=config,
+                fmt=fmt,
+                output=output,
+                fail_on=fail_on,
+                no_fail=no_fail,
+                only=_split_csv(only),
+                skip=_split_csv(skip),
+                scan_overrides=scan_overrides,
+                timeouts=(socket_timeout, connect_timeout),
+                expect=(expect_role, expect_replicas),
+            )
         return run_and_emit(
             conn=conn,
             config=config,
@@ -263,43 +316,98 @@ def analyze(
             no_fail=no_fail,
             only=_split_csv(only),
             skip=_split_csv(skip),
+            scan_overrides=scan_overrides,
+            expect_role=expect_role,
+            expect_replicas=expect_replicas,
         )
 
     _run(body)
 
 
-def _run_fleet(fleet_path: str, config: str | None, fmt: str | None, output: str | None) -> int:
+def _load_fleet(path: str) -> list[tuple[str, str, ExpectConfig | None]]:
+    """Read a fleet file into (name, url, expectations) entries."""
+    import yaml
+
+    try:
+        with open(path) as fh:
+            spec = yaml.safe_load(fh) or {}
+    except (OSError, yaml.YAMLError) as e:
+        raise ConfigError(f"could not read fleet file {path}: {e}") from e
+
+    targets = spec.get("targets") if isinstance(spec, dict) else None
+    if not isinstance(targets, list) or not targets:
+        raise ConfigError(f"fleet file {path} has no targets")
+    entries = []
+    for number, entry in enumerate(targets, 1):
+        if not isinstance(entry, dict):
+            entry = {"url": entry}
+        url = entry.get("url")
+        if not isinstance(url, str) or not url:
+            raise ConfigError(f"fleet file {path}: target {number} has no url")
+        name = str(entry.get("name") or redact_url(url))
+        expect = None
+        if "expect" in entry:
+            try:
+                expect = ExpectConfig.model_validate(entry["expect"])
+            except ValueError as e:
+                raise ConfigError(f"fleet file {path}: {name}: {e}") from e
+        entries.append((name, url, expect))
+    return entries
+
+
+def _run_fleet(
+    fleet_path: str,
+    *,
+    config: str | None,
+    fmt: str | None,
+    output: str | None,
+    fail_on: str | None,
+    no_fail: bool,
+    only: list[str] | None,
+    skip: list[str] | None,
+    scan_overrides: dict,
+    timeouts: tuple[float | None, float | None],
+    expect: tuple[str | None, bool],
+) -> int:
     """Run all targets in a fleet file sequentially and emit the combined result.
 
     JSON (the fleet default) is one combined document; markdown and terminal
     concatenate the per-instance reports.
     """
-    import json
-
-    import yaml
-
     cfg = load_config(config)
-    try:
-        spec = yaml.safe_load(open(fleet_path).read()) or {}
-    except (OSError, yaml.YAMLError) as e:
-        raise ConfigError(f"could not read fleet file {fleet_path}: {e}") from e
+    cfg.scan = cfg.scan.model_copy(update=scan_overrides)
+    cfg.expect = _expect(cfg, *expect)
+    resolved_fail_on = fail_on or cfg.output.fail_on
+    _check_fail_on(resolved_fail_on)
+    entries = _load_fleet(fleet_path)
 
     suppressions = _active_suppressions(cfg)
     results = []  # (name, target_str, report-or-None, error-or-None)
-    for entry in spec.get("targets", []):
-        url = entry.get("url") if isinstance(entry, dict) else entry
-        shown = redact_url(str(url))
-        name = entry.get("name", shown) if isinstance(entry, dict) else shown
+    for name, url, own_expect in entries:
+        target_cfg = cfg.model_copy(update={"expect": own_expect}) if own_expect else cfg
         try:
-            target = parse_target(url)
+            target = parse_target(url, **_timeouts(cfg, *timeouts))
             safe = connect(target)
             try:
-                report = run_pipeline(safe, cfg, suppressions=suppressions)
+                report = run_pipeline(
+                    safe, target_cfg, only=only, skip=skip, suppressions=suppressions
+                )
             finally:
                 safe.close()
             results.append((name, target.redacted_url(), report, None))
         except RedisDoctorError as e:
-            results.append((name, shown, None, str(e)))
+            results.append((name, redact_url(url), None, str(e)))
+
+    _emit_fleet(results, fmt, output)
+    if no_fail or resolved_fail_on == "none":
+        return ExitCode.SUCCESS
+    if any(report is None for _, _, report, _ in results):
+        return ExitCode.CONNECTION_ERROR
+    return max(compute_exit_code(report, resolved_fail_on, no_fail) for _, _, report, _ in results)
+
+
+def _emit_fleet(results: list[tuple], fmt: str | None, output: str | None) -> None:
+    import json
 
     resolved_fmt = fmt or "json"
     if resolved_fmt == "terminal":
@@ -317,7 +425,7 @@ def _run_fleet(fleet_path: str, config: str | None, fmt: str | None, output: str
                 _emit(Console(file=fh, force_terminal=False, emoji=False))
         else:
             _emit(console)
-        return ExitCode.SUCCESS
+        return
 
     if resolved_fmt == "json":
         instances = [
@@ -349,7 +457,6 @@ def _run_fleet(fleet_path: str, config: str | None, fmt: str | None, output: str
             fh.write(text)
     else:
         console.print(text, soft_wrap=True, markup=False, highlight=False)
-    return ExitCode.SUCCESS
 
 
 @app.command(name="analyze-sentinel")
@@ -358,8 +465,24 @@ def analyze_sentinel(
         ..., "--sentinel-node", help="Sentinel host:port (repeatable)"
     ),
     master_name: str = typer.Option(..., "--master-name"),
-    password: str | None = typer.Option(None, "--password"),
-    sentinel_password: str | None = typer.Option(None, "--sentinel-password"),
+    username: str | None = typer.Option(None, help="ACL user on the Sentinels"),
+    password: str | None = typer.Option(None, help="password of the Sentinels"),
+    sentinel_password: str | None = typer.Option(
+        None, "--sentinel-password", help="same as --password, and wins over it"
+    ),
+    tls: bool = typer.Option(False, "--tls"),
+    tls_ca_cert: str | None = typer.Option(None, "--tls-ca-cert"),
+    tls_cert: str | None = typer.Option(None, "--tls-cert"),
+    tls_key: str | None = typer.Option(None, "--tls-key"),
+    tls_insecure: bool = typer.Option(
+        False, "--tls-insecure", help="do not verify the server certificate"
+    ),
+    socket_timeout: float | None = typer.Option(
+        None, "--socket-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
+    connect_timeout: float | None = typer.Option(
+        None, "--connect-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
     config: str | None = typer.Option(None, "--config"),
     fmt: str | None = typer.Option(None, "--format"),
     output: str | None = typer.Option(None, "--output"),
@@ -373,7 +496,18 @@ def analyze_sentinel(
 
     def body() -> int:
         cfg = load_config(config)
-        topo = collect_sentinel(sentinel_node, master_name, sentinel_password)
+        topo = collect_sentinel(
+            sentinel_node,
+            master_name,
+            username=username,
+            password=sentinel_password or password,
+            tls=tls,
+            tls_ca_cert=tls_ca_cert,
+            tls_cert=tls_cert,
+            tls_key=tls_key,
+            tls_insecure=tls_insecure,
+            **_timeouts(cfg, socket_timeout, connect_timeout),
+        )
         findings = run_sentinel(topo, cfg)
         stats = {
             "sentinel": {
@@ -389,7 +523,14 @@ def analyze_sentinel(
                 "errors": topo.errors,
             }
         }
-        report = build_report(f"sentinel://{master_name}", findings, config=cfg, stats=stats)
+        report = build_report(
+            f"sentinel://{master_name}",
+            findings,
+            config=cfg,
+            server=topo.server,
+            stats=stats,
+            skipped=[SkippedModule(module="sentinel", reason=e) for e in topo.errors],
+        )
         emit_report(report, fmt or cfg.output.format, output)
         return compute_exit_code(report, fail_on or cfg.output.fail_on, no_fail)
 
@@ -401,6 +542,7 @@ def analyze_cluster(
     url: str | None = typer.Argument(None),
     host: str | None = typer.Option(None),
     port: int | None = typer.Option(None),
+    username: str | None = typer.Option(None),
     password: str | None = typer.Option(None),
     tls: bool = typer.Option(False, "--tls"),
     tls_ca_cert: str | None = typer.Option(None, "--tls-ca-cert"),
@@ -409,8 +551,12 @@ def analyze_cluster(
     tls_insecure: bool = typer.Option(
         False, "--tls-insecure", help="do not verify the server certificate"
     ),
-    socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
-    connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
+    socket_timeout: float | None = typer.Option(
+        None, "--socket-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
+    connect_timeout: float | None = typer.Option(
+        None, "--connect-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
     config: str | None = typer.Option(None, "--config"),
     fmt: str | None = typer.Option(None, "--format"),
     output: str | None = typer.Option(None, "--output"),
@@ -425,11 +571,12 @@ def analyze_cluster(
     def body() -> int:
         cfg = load_config(config)
         target = _resolve_target(
+            cfg,
             url,
             host,
             port,
             None,
-            None,
+            username,
             password,
             tls,
             tls_ca_cert,
@@ -470,7 +617,9 @@ def analyze_cluster(
                 ],
             }
         }
-        report = build_report(target.redacted_url(), findings, config=cfg, stats=stats)
+        report = build_report(
+            target.redacted_url(), findings, config=cfg, server=data.server, stats=stats
+        )
         emit_report(report, fmt or cfg.output.format, output)
         return compute_exit_code(report, fail_on or cfg.output.fail_on, no_fail)
 
@@ -492,8 +641,12 @@ def scan_keys(
     tls_insecure: bool = typer.Option(
         False, "--tls-insecure", help="do not verify the server certificate"
     ),
-    socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
-    connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
+    socket_timeout: float | None = typer.Option(
+        None, "--socket-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
+    connect_timeout: float | None = typer.Option(
+        None, "--connect-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
     config: str | None = typer.Option(None, "--config"),
     fmt: str | None = typer.Option(None, "--format"),
     output: str | None = typer.Option(None, "--output"),
@@ -554,8 +707,12 @@ def inspect_stream(
     tls_insecure: bool = typer.Option(
         False, "--tls-insecure", help="do not verify the server certificate"
     ),
-    socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
-    connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
+    socket_timeout: float | None = typer.Option(
+        None, "--socket-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
+    connect_timeout: float | None = typer.Option(
+        None, "--connect-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
     config: str | None = typer.Option(None, "--config"),
     fmt: str | None = typer.Option(None, "--format"),
     output: str | None = typer.Option(None, "--output"),
@@ -608,8 +765,12 @@ def inspect_clients(
     tls_insecure: bool = typer.Option(
         False, "--tls-insecure", help="do not verify the server certificate"
     ),
-    socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
-    connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
+    socket_timeout: float | None = typer.Option(
+        None, "--socket-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
+    connect_timeout: float | None = typer.Option(
+        None, "--connect-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
     config: str | None = typer.Option(None, "--config"),
     fmt: str | None = typer.Option(None, "--format"),
     output: str | None = typer.Option(None, "--output"),
@@ -660,13 +821,23 @@ def config_check(
     tls_insecure: bool = typer.Option(
         False, "--tls-insecure", help="do not verify the server certificate"
     ),
-    socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
-    connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
+    socket_timeout: float | None = typer.Option(
+        None, "--socket-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
+    connect_timeout: float | None = typer.Option(
+        None, "--connect-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
     config: str | None = typer.Option(None, "--config"),
     fmt: str | None = typer.Option(None, "--format"),
     output: str | None = typer.Option(None, "--output"),
     fail_on: str | None = typer.Option(None, "--fail-on"),
     no_fail: bool = typer.Option(False, "--no-fail"),
+    expect_role: str | None = typer.Option(
+        None, "--expect-role", help="warn unless the role is this: master or replica"
+    ),
+    expect_replicas: bool = typer.Option(
+        False, "--expect-replicas", help="warn if a master has no replicas"
+    ),
 ) -> None:
     """Config + persistence + replication risk only.
 
@@ -697,6 +868,8 @@ def config_check(
             fail_on=fail_on,
             no_fail=no_fail,
             only=["server", "config", "persistence", "replication"],
+            expect_role=expect_role,
+            expect_replicas=expect_replicas,
         )
 
     _run(body)
@@ -771,8 +944,12 @@ def tui(
     tls_insecure: bool = typer.Option(
         False, "--tls-insecure", help="do not verify the server certificate"
     ),
-    socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
-    connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
+    socket_timeout: float | None = typer.Option(
+        None, "--socket-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
+    connect_timeout: float | None = typer.Option(
+        None, "--connect-timeout", help="seconds; default connection.timeout_seconds, 5"
+    ),
     config: str | None = typer.Option(None, "--config"),
 ) -> None:
     """Interactive terminal UI."""
@@ -801,7 +978,7 @@ def tui(
             ) from e
 
         cfg = load_config(config)
-        target = _resolve_target(**conn)
+        target = _resolve_target(cfg, **conn)
 
         def run_analysis() -> Report:
             safe = connect(target)
