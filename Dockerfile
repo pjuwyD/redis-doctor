@@ -2,12 +2,13 @@
 FROM python:3.11-slim AS build
 
 WORKDIR /src
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md LICENSE ./
 COPY redis_doctor ./redis_doctor
 COPY rules ./rules
 
-RUN pip install --no-cache-dir build hatchling \
-    && pip wheel --no-cache-dir --no-deps -w /wheels .
+# The version normally comes from git tags, which are not in the build context.
+ARG VERSION=0.0.0
+RUN SETUPTOOLS_SCM_PRETEND_VERSION="$VERSION" pip wheel --no-cache-dir --no-deps -w /wheels .
 
 FROM python:3.11-slim AS runtime
 

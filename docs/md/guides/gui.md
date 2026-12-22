@@ -15,7 +15,7 @@ stored report carries only the redacted target.
 
 The single-page app is plain JavaScript with no build step and loads nothing from
 the internet, so it also works offline. The target field at the top is shared by
-**Analyze** and Explore.
+**Analyze** and Explore. For TLS options, see [Connection flags](../commands/index.md#tls).
 
 - **Health**: score, severity counts, an overview (keys, streams, scripts, clients
   by state, memory, hit rate, commands per second), the categories that lost points,

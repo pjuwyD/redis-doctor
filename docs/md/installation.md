@@ -23,7 +23,7 @@ The console entry point is `redis-doctor` (also runnable as `python -m redis_doc
 ```bash
 pip install 'redis-doctor[tui]'
 pip install 'redis-doctor[gui]'
-pip install 'redis-doctor[tui,gui]'
+pip install 'redis-doctor[all]'       # both
 ```
 
 If you launch `tui` or `serve` without the matching extra, the tool exits with a
@@ -45,7 +45,7 @@ Markdown and JSON export have no such requirement.
 A multi-stage `Dockerfile` ships with the project:
 
 ```bash
-docker build -t redis-doctor .
+docker build -t redis-doctor .   # add --build-arg VERSION=x.y.z to set the version
 docker run --rm redis-doctor analyze redis://host.docker.internal:6379
 ```
 

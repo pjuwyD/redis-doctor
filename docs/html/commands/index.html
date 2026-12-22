@@ -65,10 +65,14 @@
 <p>Accepted by every command that connects to Redis:</p>
 <pre><code class="language-text">&lt;redis-url&gt;                      redis://, rediss://, or unix:// (positional)
 --host --port --db --username --password
---tls --tls-ca-cert --tls-cert --tls-key
+--tls --tls-ca-cert --tls-cert --tls-key --tls-insecure
 --socket-timeout (default 5)     --connect-timeout (default 5)
 --config &lt;file&gt;</code></pre>
 <p>A <code>&lt;redis-url&gt;</code> and explicit flags can be combined; flags override the URL. Passwords also come from <code>REDIS_DOCTOR_PASSWORD</code>. The password is never printed — see <a href="../safety.html">Safety</a>.</p>
+<h3 id="tls">TLS<a class="anchor" href="#tls">#</a></h3>
+<p>The server certificate and host name are always checked, against the system&#x27;s trusted CAs or the file given with <code>--tls-ca-cert</code>. <code>--tls-insecure</code> turns the check off, so anyone able to intercept the connection can read the password.</p>
+<p>The same options work inside a <code>rediss://</code> URL, which is the way to set them in the dashboard and in fleet files:</p>
+<div class="table-wrap"><table><thead><tr><th>Flag</th><th>URL parameter</th></tr></thead><tbody><tr><td><code>--tls-ca-cert</code></td><td><code>ssl_ca_certs=/path/ca.crt</code></td></tr><tr><td><code>--tls-cert</code></td><td><code>ssl_certfile=/path/client.crt</code></td></tr><tr><td><code>--tls-key</code></td><td><code>ssl_keyfile=/path/client.key</code></td></tr><tr><td><code>--tls-insecure</code></td><td><code>ssl_cert_reqs=none</code></td></tr></tbody></table></div>
 <h2 id="common-output-flags">Common output flags<a class="anchor" href="#common-output-flags">#</a></h2>
 <p>Where applicable: <code>--format terminal|markdown|json</code>, <code>--output &lt;path&gt;</code>, <code>--fail-on none|warning|critical</code>, <code>--no-fail</code>. See <a href="../output-and-exit-codes.html">Output &amp; exit codes</a>.</p>
 <div class="pager">

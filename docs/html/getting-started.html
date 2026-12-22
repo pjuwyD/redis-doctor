@@ -76,6 +76,7 @@ pip install &#x27;redis-doctor[gui]&#x27;   # FastAPI dashboard + PDF export</co
 <p>Supported connection targets:</p>
 <pre><code class="language-bash">redis-doctor analyze redis://localhost:6379
 redis-doctor analyze rediss://redis.example.com:6379          # TLS
+redis-doctor analyze rediss://redis:6379 --tls-ca-cert ca.crt  # TLS with a private CA
 redis-doctor analyze redis://:password@localhost:6379/0       # legacy AUTH
 redis-doctor analyze redis://user:password@localhost:6379/0   # ACL
 redis-doctor analyze unix:///var/run/redis/redis.sock</code></pre>

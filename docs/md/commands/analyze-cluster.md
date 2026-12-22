@@ -17,11 +17,13 @@ and exits `0`. If it is, it reports slot coverage and a per-node summary
 
 Per-node memory/keys are gathered by connecting to each master node and reading
 `INFO`/`DBSIZE`; unreachable nodes are marked and skipped.
+With TLS, the certificates must cover the node addresses the cluster announces, often IPs.
 
 ## Flags
 
 ```text
---host --port --password --tls
+--host --port --password
+--tls --tls-ca-cert --tls-cert --tls-key --tls-insecure
 --socket-timeout --connect-timeout
 --format terminal|markdown|json   --output <path>
 --fail-on none|warning|critical   --no-fail

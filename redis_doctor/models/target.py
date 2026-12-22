@@ -27,6 +27,7 @@ class RedisTarget(BaseModel):
     tls_ca_cert: str | None = None
     tls_cert: str | None = None
     tls_key: str | None = None
+    tls_insecure: bool = False
 
     def redacted_url(self) -> str:
         """Build a connection string with the password replaced by ***."""

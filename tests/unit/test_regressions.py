@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import ssl
+import sys
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
+from typer.testing import CliRunner
 
 from redis_doctor import notify as notify_pkg
 from redis_doctor.analyzers.security_rules import SecurityAnalyzer
 from redis_doctor.analyzers.ttl_rules import TTLAnalyzer
+from redis_doctor.cli import app
 from redis_doctor.collectors.cluster import _parse_nodes
 from redis_doctor.collectors.config_values import ConfigValuesCollector
 from redis_doctor.collectors.keyspace import KeyspaceData
@@ -57,6 +61,40 @@ def _finding(**evidence) -> Finding:
 
 
 # --- connection ---
+
+
+@pytest.mark.parametrize(
+    ("url", "flags", "verify", "ca"),
+    [
+        ("rediss://h", {}, True, None),
+        ("rediss://h", {"tls_ca_cert": "/ca"}, True, "/ca"),
+        ("rediss://h?ssl_ca_certs=/ca", {}, True, "/ca"),
+        ("rediss://h?ssl_ca_certs=/ca", {"tls_ca_cert": "/flag"}, True, "/flag"),
+        ("rediss://h", {"tls_insecure": True}, False, None),
+        ("rediss://h?ssl_cert_reqs=none", {}, False, None),
+    ],
+)
+def test_tls_verifies_unless_told_not_to(url, flags, verify, ca):
+    kwargs = _build_kwargs(parse_target(url, **flags))
+    assert kwargs["ssl_cert_reqs"] == (ssl.CERT_REQUIRED if verify else ssl.CERT_NONE)
+    assert kwargs["ssl_check_hostname"] is verify
+    assert kwargs["ssl_ca_certs"] == ca
+
+
+def test_bad_ssl_cert_reqs_is_an_error():
+    with pytest.raises(RDConnectionError, match="ssl_cert_reqs"):
+        parse_target("rediss://h?ssl_cert_reqs=nope")
+
+
+@pytest.mark.parametrize(
+    ("command", "module", "extra"),
+    [("serve", "redis_doctor.gui.server", "[gui]"), ("tui", "redis_doctor.tui.app", "[tui]")],
+)
+def test_missing_extra_hint_names_the_extra(monkeypatch, command, module, extra):
+    monkeypatch.setitem(sys.modules, module, None)
+    result = CliRunner().invoke(app, [command])
+    assert result.exit_code == 4
+    assert f"redis-doctor{extra}" in result.output.replace("\n", "")
 
 
 def test_tls_flag_applies_to_plain_url():

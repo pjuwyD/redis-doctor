@@ -18,6 +18,11 @@ from .errors import ConnectionError as RDConnectionError
 from .logging import register_secret
 from .models.target import RedisTarget
 
+_CERT_HINT = (
+    "\nFor a private CA, pass --tls-ca-cert (in a URL: ?ssl_ca_certs=/path/ca.crt). "
+    "To skip the check, pass --tls-insecure (in a URL: ?ssl_cert_reqs=none)."
+)
+
 _URL_PASSWORD = re.compile(r"(://[^:@/]*:).*@")
 
 
@@ -45,10 +50,15 @@ def parse_target(
     tls_ca_cert: str | None = None,
     tls_cert: str | None = None,
     tls_key: str | None = None,
+    tls_insecure: bool = False,
     socket_timeout: float = 5.0,
     connect_timeout: float = 5.0,
 ) -> RedisTarget:
-    """Build a RedisTarget from a URL and/or explicit flags. Flags override URL."""
+    """Build a RedisTarget from a URL and/or explicit flags. Flags override URL.
+
+    TLS options can also be given in the URL, with redis-py's parameter names:
+    ssl_ca_certs, ssl_certfile, ssl_keyfile and ssl_cert_reqs=none.
+    """
     t = RedisTarget(
         socket_timeout=socket_timeout,
         connect_timeout=connect_timeout,
@@ -56,6 +66,7 @@ def parse_target(
         tls_ca_cert=tls_ca_cert,
         tls_cert=tls_cert,
         tls_key=tls_key,
+        tls_insecure=tls_insecure,
     )
 
     if url:
@@ -63,7 +74,7 @@ def parse_target(
             url = f"redis://{url}"  # bare host:port
         parsed = urlparse(url)
         scheme = parsed.scheme.lower()
-        query_db = parse_qs(parsed.query).get("db")
+        query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
         if scheme == "unix":
             t.socket_path = parsed.path or None
         elif scheme in ("redis", "rediss"):
@@ -85,8 +96,17 @@ def parse_target(
                 t.db = _as_int(path, "db")
         else:
             raise RDConnectionError(f"Unsupported scheme: {parsed.scheme!r}")
-        if query_db:
-            t.db = _as_int(query_db[0], "db")
+        if "db" in query:
+            t.db = _as_int(query["db"], "db")
+        t.tls_ca_cert = tls_ca_cert or query.get("ssl_ca_certs")
+        t.tls_cert = tls_cert or query.get("ssl_certfile")
+        t.tls_key = tls_key or query.get("ssl_keyfile")
+        cert_reqs = query.get("ssl_cert_reqs", "required").lower()
+        if cert_reqs not in ("none", "required"):
+            raise RDConnectionError(
+                f"Invalid ssl_cert_reqs in target URL: {cert_reqs!r} (use none or required)"
+            )
+        t.tls_insecure = tls_insecure or cert_reqs == "none"
 
     # Explicit flags take precedence.
     if host is not None:
@@ -221,7 +241,9 @@ def _build_kwargs(target: RedisTarget) -> dict:
         kwargs["ssl_ca_certs"] = target.tls_ca_cert
         kwargs["ssl_certfile"] = target.tls_cert
         kwargs["ssl_keyfile"] = target.tls_key
-        kwargs["ssl_cert_reqs"] = ssl.CERT_REQUIRED if target.tls_ca_cert else ssl.CERT_NONE
+        kwargs["ssl_cert_reqs"] = ssl.CERT_NONE if target.tls_insecure else ssl.CERT_REQUIRED
+        # Older redis-py versions leave the host name unchecked unless told otherwise.
+        kwargs["ssl_check_hostname"] = not target.tls_insecure
     return kwargs
 
 
@@ -238,4 +260,5 @@ def connect(
         raise RDConnectionError(f"Authentication failed: {e}") from e
     except (redis.RedisError, OSError) as e:
         safe.close()
-        raise RDConnectionError(f"Could not connect to {target.redacted_url()}: {e}") from e
+        hint = _CERT_HINT if "CERTIFICATE_VERIFY_FAILED" in str(e) else ""
+        raise RDConnectionError(f"Could not connect to {target.redacted_url()}: {e}{hint}") from e

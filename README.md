@@ -16,24 +16,24 @@ redis-doctor analyze redis://localhost:6379
 
 **Browse the HTML docs online:** https://pjuwyd.github.io/redis-doctor/html/
 
-The source lives in [`docs/`](docs/) — read the Markdown starting at
-[`docs/md/index.md`](docs/md/index.md), or rebuild the HTML site locally:
+The source lives in [`docs/`](https://github.com/pjuwyD/redis-doctor/tree/main/docs) — read the Markdown starting at
+[`docs/md/index.md`](https://github.com/pjuwyD/redis-doctor/blob/main/docs/md/index.md), or rebuild the HTML site locally:
 
 ```bash
 python docs/tools/converter.py     # builds docs/html/ ; open docs/html/index.html
 ```
 
-See `redis-doctor.md` for the full engineering specification.
-
 ## Install
 
-redis-doctor is distributed as a wheel attached to each
-[GitHub Release](https://github.com/pjuwyD/redis-doctor/releases) (it is not yet on PyPI).
-Download the wheel for the version you want, then install it:
+Python 3.11 or newer:
 
 ```bash
-pipx install ./redis_doctor-1.0.0-py3-none-any.whl
+pipx install redis-doctor      # isolated, on your PATH
+pip install redis-doctor       # into the current environment
 ```
+
+Wheels are also attached to each
+[GitHub Release](https://github.com/pjuwyD/redis-doctor/releases).
 
 ## Usage
 
@@ -54,12 +54,10 @@ redis-doctor analyze --fleet fleet.yml --output fleet.json
 
 ## Optional extras
 
-The TUI and web GUI ship as optional extras. Add them with `pipx inject` after installing
-(pipx ignores `[extras]` appended to a local wheel path, so it must be a separate step):
-
 ```bash
-pipx inject redis-doctor 'redis-doctor[tui]'   # interactive terminal UI (Textual)
-pipx inject redis-doctor 'redis-doctor[gui]'   # web dashboard + PDF export (FastAPI, WeasyPrint)
+pipx install 'redis-doctor[tui]'   # interactive terminal UI (Textual)
+pipx install 'redis-doctor[gui]'   # web dashboard + PDF export (FastAPI, WeasyPrint)
+pipx install 'redis-doctor[all]'   # both
 ```
 
 The `gui` extra's PDF export uses WeasyPrint, which needs system Pango libraries
@@ -77,8 +75,22 @@ only the redacted target).
 ## Configuration
 
 Resolution order: built-in defaults < config file < environment < CLI flags.
-See `redis-doctor.example.yml` for the full schema. Pass a file with `--config`.
+See [`redis-doctor.example.yml`](https://github.com/pjuwyD/redis-doctor/blob/main/redis-doctor.example.yml) for the full schema. Pass a file with `--config`.
 Environment: `REDIS_DOCTOR_PASSWORD`, `REDIS_DOCTOR_USERNAME`, `REDIS_DOCTOR_CONFIG`.
+
+## TLS
+
+Use a `rediss://` URL or `--tls`. The server certificate is checked against the system's
+trusted CAs.
+
+```bash
+redis-doctor analyze rediss://redis.example.com:6379
+redis-doctor analyze rediss://redis.internal:6379 --tls-ca-cert ca.crt   # private CA
+redis-doctor analyze rediss://localhost:6379 --tls-insecure              # no check
+```
+
+Where there is only a URL (the dashboard and fleet files), use
+`?ssl_ca_certs=/path/ca.crt` or `?ssl_cert_reqs=none`.
 
 ## Exit codes
 
@@ -96,7 +108,7 @@ Environment: `REDIS_DOCTOR_PASSWORD`, `REDIS_DOCTOR_USERNAME`, `REDIS_DOCTOR_CON
 ## Docker
 
 ```bash
-docker build -t redis-doctor .
+docker build -t redis-doctor .   # add --build-arg VERSION=x.y.z to set the version
 docker run --rm redis-doctor analyze redis://host.docker.internal:6379
 ```
 

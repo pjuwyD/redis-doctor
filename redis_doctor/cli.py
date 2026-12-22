@@ -6,6 +6,7 @@ import os
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from . import __version__
 from .config import ENV_PASSWORD, ENV_USERNAME, load_config
@@ -41,6 +42,7 @@ def _resolve_target(
     tls_ca_cert: str | None,
     tls_cert: str | None,
     tls_key: str | None,
+    tls_insecure: bool,
     socket_timeout: float,
     connect_timeout: float,
 ):
@@ -57,6 +59,7 @@ def _resolve_target(
         tls_ca_cert=tls_ca_cert,
         tls_cert=tls_cert,
         tls_key=tls_key,
+        tls_insecure=tls_insecure,
         socket_timeout=socket_timeout,
         connect_timeout=connect_timeout,
     )
@@ -68,12 +71,12 @@ def _run(fn) -> None:
     try:
         code = fn()
     except RedisDoctorError as e:
-        err_console.print(f"[red]error:[/red] {e}")
+        err_console.print(f"[red]error:[/red] {escape(str(e))}")
         raise typer.Exit(e.exit_code) from e
     except typer.Exit:
         raise
     except Exception as e:  # noqa: BLE001 — last-resort guard -> exit 5
-        err_console.print(f"[red]internal error:[/red] {e}")
+        err_console.print(f"[red]internal error:[/red] {escape(str(e))}")
         raise typer.Exit(ExitCode.INTERNAL_ERROR) from e
     raise typer.Exit(code or ExitCode.SUCCESS)
 
@@ -215,6 +218,9 @@ def analyze(
     tls_ca_cert: str | None = typer.Option(None, "--tls-ca-cert"),
     tls_cert: str | None = typer.Option(None, "--tls-cert"),
     tls_key: str | None = typer.Option(None, "--tls-key"),
+    tls_insecure: bool = typer.Option(
+        False, "--tls-insecure", help="do not verify the server certificate"
+    ),
     socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
     connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
     config: str | None = typer.Option(None, "--config"),
@@ -239,6 +245,7 @@ def analyze(
         tls_ca_cert=tls_ca_cert,
         tls_cert=tls_cert,
         tls_key=tls_key,
+        tls_insecure=tls_insecure,
         socket_timeout=socket_timeout,
         connect_timeout=connect_timeout,
     )
@@ -297,9 +304,9 @@ def _run_fleet(fleet_path: str, config: str | None, fmt: str | None, output: str
     if resolved_fmt == "terminal":
         def _emit(sink: Console) -> None:
             for name, target_str, report, error in results:
-                sink.print(f"=== {name} ({target_str}) ===")
+                sink.print(f"=== {name} ({target_str}) ===", markup=False)
                 if report is None:
-                    sink.print(f"error: {error}")
+                    sink.print(f"error: {error}", markup=False)
                 else:
                     terminal.render(report, sink)
 
@@ -394,6 +401,12 @@ def analyze_cluster(
     port: int | None = typer.Option(None),
     password: str | None = typer.Option(None),
     tls: bool = typer.Option(False, "--tls"),
+    tls_ca_cert: str | None = typer.Option(None, "--tls-ca-cert"),
+    tls_cert: str | None = typer.Option(None, "--tls-cert"),
+    tls_key: str | None = typer.Option(None, "--tls-key"),
+    tls_insecure: bool = typer.Option(
+        False, "--tls-insecure", help="do not verify the server certificate"
+    ),
     socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
     connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
     config: str | None = typer.Option(None, "--config"),
@@ -417,9 +430,10 @@ def analyze_cluster(
             None,
             password,
             tls,
-            None,
-            None,
-            None,
+            tls_ca_cert,
+            tls_cert,
+            tls_key,
+            tls_insecure,
             socket_timeout,
             connect_timeout,
         )
@@ -473,6 +487,9 @@ def scan_keys(
     tls_ca_cert: str | None = typer.Option(None, "--tls-ca-cert"),
     tls_cert: str | None = typer.Option(None, "--tls-cert"),
     tls_key: str | None = typer.Option(None, "--tls-key"),
+    tls_insecure: bool = typer.Option(
+        False, "--tls-insecure", help="do not verify the server certificate"
+    ),
     socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
     connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
     config: str | None = typer.Option(None, "--config"),
@@ -496,6 +513,7 @@ def scan_keys(
         tls_ca_cert=tls_ca_cert,
         tls_cert=tls_cert,
         tls_key=tls_key,
+        tls_insecure=tls_insecure,
         socket_timeout=socket_timeout,
         connect_timeout=connect_timeout,
     )
@@ -528,6 +546,12 @@ def inspect_stream(
     username: str | None = typer.Option(None),
     password: str | None = typer.Option(None),
     tls: bool = typer.Option(False, "--tls"),
+    tls_ca_cert: str | None = typer.Option(None, "--tls-ca-cert"),
+    tls_cert: str | None = typer.Option(None, "--tls-cert"),
+    tls_key: str | None = typer.Option(None, "--tls-key"),
+    tls_insecure: bool = typer.Option(
+        False, "--tls-insecure", help="do not verify the server certificate"
+    ),
     socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
     connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
     config: str | None = typer.Option(None, "--config"),
@@ -543,9 +567,10 @@ def inspect_stream(
         username=username,
         password=password,
         tls=tls,
-        tls_ca_cert=None,
-        tls_cert=None,
-        tls_key=None,
+        tls_ca_cert=tls_ca_cert,
+        tls_cert=tls_cert,
+        tls_key=tls_key,
+        tls_insecure=tls_insecure,
         socket_timeout=socket_timeout,
         connect_timeout=connect_timeout,
     )
@@ -575,6 +600,12 @@ def inspect_clients(
     username: str | None = typer.Option(None),
     password: str | None = typer.Option(None),
     tls: bool = typer.Option(False, "--tls"),
+    tls_ca_cert: str | None = typer.Option(None, "--tls-ca-cert"),
+    tls_cert: str | None = typer.Option(None, "--tls-cert"),
+    tls_key: str | None = typer.Option(None, "--tls-key"),
+    tls_insecure: bool = typer.Option(
+        False, "--tls-insecure", help="do not verify the server certificate"
+    ),
     socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
     connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
     config: str | None = typer.Option(None, "--config"),
@@ -590,9 +621,10 @@ def inspect_clients(
         username=username,
         password=password,
         tls=tls,
-        tls_ca_cert=None,
-        tls_cert=None,
-        tls_key=None,
+        tls_ca_cert=tls_ca_cert,
+        tls_cert=tls_cert,
+        tls_key=tls_key,
+        tls_insecure=tls_insecure,
         socket_timeout=socket_timeout,
         connect_timeout=connect_timeout,
     )
@@ -623,6 +655,9 @@ def config_check(
     tls_ca_cert: str | None = typer.Option(None, "--tls-ca-cert"),
     tls_cert: str | None = typer.Option(None, "--tls-cert"),
     tls_key: str | None = typer.Option(None, "--tls-key"),
+    tls_insecure: bool = typer.Option(
+        False, "--tls-insecure", help="do not verify the server certificate"
+    ),
     socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
     connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
     config: str | None = typer.Option(None, "--config"),
@@ -646,6 +681,7 @@ def config_check(
         tls_ca_cert=tls_ca_cert,
         tls_cert=tls_cert,
         tls_key=tls_key,
+        tls_insecure=tls_insecure,
         socket_timeout=socket_timeout,
         connect_timeout=connect_timeout,
     )
@@ -730,6 +766,9 @@ def tui(
     tls_ca_cert: str | None = typer.Option(None, "--tls-ca-cert"),
     tls_cert: str | None = typer.Option(None, "--tls-cert"),
     tls_key: str | None = typer.Option(None, "--tls-key"),
+    tls_insecure: bool = typer.Option(
+        False, "--tls-insecure", help="do not verify the server certificate"
+    ),
     socket_timeout: float = typer.Option(5.0, "--socket-timeout"),
     connect_timeout: float = typer.Option(5.0, "--connect-timeout"),
     config: str | None = typer.Option(None, "--config"),
@@ -746,6 +785,7 @@ def tui(
         tls_ca_cert=tls_ca_cert,
         tls_cert=tls_cert,
         tls_key=tls_key,
+        tls_insecure=tls_insecure,
         socket_timeout=socket_timeout,
         connect_timeout=connect_timeout,
     )
@@ -755,7 +795,7 @@ def tui(
             from .tui.app import RedisDoctorTUI
         except ImportError as e:
             raise ConfigError(
-                "the TUI requires the 'textual' extra: pip install 'redis-doctor[tui]'"
+                "the TUI requires the 'tui' extra: pip install 'redis-doctor[tui]'"
             ) from e
 
         cfg = load_config(config)

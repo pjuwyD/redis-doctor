@@ -68,7 +68,7 @@ pip install redis-doctor       # into the current environment</code></pre>
 <div class="table-wrap"><table><thead><tr><th>Extra</th><th>Adds</th><th>Pulls in</th></tr></thead><tbody><tr><td><code>tui</code></td><td>the interactive <a href="guides/tui.html">terminal UI</a></td><td>Textual</td></tr><tr><td><code>gui</code></td><td>the <a href="guides/gui.html">web dashboard</a>, scheduling, PDF export</td><td>FastAPI, uvicorn, APScheduler, WeasyPrint</td></tr></tbody></table></div>
 <pre><code class="language-bash">pip install &#x27;redis-doctor[tui]&#x27;
 pip install &#x27;redis-doctor[gui]&#x27;
-pip install &#x27;redis-doctor[tui,gui]&#x27;</code></pre>
+pip install &#x27;redis-doctor[all]&#x27;       # both</code></pre>
 <p>If you launch <code>tui</code> or <code>serve</code> without the matching extra, the tool exits with a clear message telling you which extra to install (exit code <code>4</code>).</p>
 <h3 id="weasyprint-system-libraries-pdf-export">WeasyPrint system libraries (PDF export)<a class="anchor" href="#weasyprint-system-libraries-pdf-export">#</a></h3>
 <p>PDF export renders HTML with WeasyPrint, which needs native libraries (Pango, Cairo, GDK-PixBuf). On Debian/Ubuntu:</p>
@@ -76,7 +76,7 @@ pip install &#x27;redis-doctor[tui,gui]&#x27;</code></pre>
 <p>Markdown and JSON export have no such requirement.</p>
 <h2 id="docker">Docker<a class="anchor" href="#docker">#</a></h2>
 <p>A multi-stage <code>Dockerfile</code> ships with the project:</p>
-<pre><code class="language-bash">docker build -t redis-doctor .
+<pre><code class="language-bash">docker build -t redis-doctor .   # add --build-arg VERSION=x.y.z to set the version
 docker run --rm redis-doctor analyze redis://host.docker.internal:6379</code></pre>
 <p>The image runs as an unprivileged user and uses <code>redis-doctor</code> as its entry point.</p>
 <h2 id="standalone-binary">Standalone binary<a class="anchor" href="#standalone-binary">#</a></h2>

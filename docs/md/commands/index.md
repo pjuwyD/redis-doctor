@@ -26,7 +26,7 @@ Accepted by every command that connects to Redis:
 ```text
 <redis-url>                      redis://, rediss://, or unix:// (positional)
 --host --port --db --username --password
---tls --tls-ca-cert --tls-cert --tls-key
+--tls --tls-ca-cert --tls-cert --tls-key --tls-insecure
 --socket-timeout (default 5)     --connect-timeout (default 5)
 --config <file>
 ```
@@ -34,6 +34,22 @@ Accepted by every command that connects to Redis:
 A `<redis-url>` and explicit flags can be combined; flags override the URL.
 Passwords also come from `REDIS_DOCTOR_PASSWORD`. The password is never printed —
 see [Safety](../safety.md).
+
+### TLS
+
+The server certificate and host name are always checked, against the system's trusted
+CAs or the file given with `--tls-ca-cert`. `--tls-insecure` turns the check off, so
+anyone able to intercept the connection can read the password.
+
+The same options work inside a `rediss://` URL, which is the way to set them in the
+dashboard and in fleet files:
+
+| Flag | URL parameter |
+|---|---|
+| `--tls-ca-cert` | `ssl_ca_certs=/path/ca.crt` |
+| `--tls-cert` | `ssl_certfile=/path/client.crt` |
+| `--tls-key` | `ssl_keyfile=/path/client.key` |
+| `--tls-insecure` | `ssl_cert_reqs=none` |
 
 ## Common output flags
 

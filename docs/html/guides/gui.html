@@ -64,7 +64,7 @@
 redis-doctor serve --host 127.0.0.1 --port 8787</code></pre>
 <p>It binds to <code>127.0.0.1</code> by default — <strong>no data leaves the machine</strong>. Passwords entered for a run are used only for that request and are never persisted; the stored report carries only the redacted target.</p>
 <h2 id="views">Views<a class="anchor" href="#views">#</a></h2>
-<p>The single-page app is plain JavaScript with no build step and loads nothing from the internet, so it also works offline. The target field at the top is shared by <strong>Analyze</strong> and Explore.</p>
+<p>The single-page app is plain JavaScript with no build step and loads nothing from the internet, so it also works offline. The target field at the top is shared by <strong>Analyze</strong> and Explore. For TLS options, see <a href="../commands/index.html#tls">Connection flags</a>.</p>
 <ul><li><strong>Health</strong>: score, severity counts, an overview (keys, streams, scripts, clients</li></ul>
 <p>by state, memory, hit rate, commands per second), the categories that lost points, and the findings. Expand a finding for its evidence, fixes and commands to check it yourself, or mute it for 24 hours. Opens on the latest stored report.</p>
 <ul><li><strong>Explore</strong>: browse keys read-only with metadata and a bounded preview. Tick</li></ul>

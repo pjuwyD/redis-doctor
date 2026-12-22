@@ -45,6 +45,7 @@ Supported connection targets:
 ```bash
 redis-doctor analyze redis://localhost:6379
 redis-doctor analyze rediss://redis.example.com:6379          # TLS
+redis-doctor analyze rediss://redis:6379 --tls-ca-cert ca.crt  # TLS with a private CA
 redis-doctor analyze redis://:password@localhost:6379/0       # legacy AUTH
 redis-doctor analyze redis://user:password@localhost:6379/0   # ACL
 redis-doctor analyze unix:///var/run/redis/redis.sock
