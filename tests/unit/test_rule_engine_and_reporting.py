@@ -121,7 +121,7 @@ def _stub_fleet(monkeypatch, report):
             pass
 
     monkeypatch.setattr(cli_mod, "connect", lambda target: _Dummy())
-    monkeypatch.setattr(cli_mod, "run_pipeline", lambda safe, cfg: report)
+    monkeypatch.setattr(cli_mod, "run_pipeline", lambda safe, cfg, **kw: report)
 
 
 def test_fleet_honors_markdown_format(tmp_path, monkeypatch):

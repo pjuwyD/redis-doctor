@@ -13,24 +13,24 @@ stored report carries only the redacted target.
 
 ## Views
 
-The single-page app (vanilla JS + Chart.js, no build step) offers:
+The single-page app is plain JavaScript with no build step and loads nothing from
+the internet, so it also works offline. The target field at the top is shared by
+**Analyze** and Explore.
 
-- **Dashboard** — health-score, severity counts, an **Overview** (keys / streams /
-  scripts / clients with a client-state bar / memory / hit-rate / ops-sec), a
-  chart of only the categories that have findings, and the findings list with
-  expand-for-detail and a per-finding mute button. When the report is persisted
-  (always, for runs started from the GUI), an **Export: Markdown · PDF** bar links
-  to the download endpoints.
-- **Run** — enter a target and analyze live.
-- **Explore** — browse keys read-only with metadata + bounded preview, and a lock
-  to unlock full value reads. See the [Explore guide](explore.md).
-- **History** — past reports (time, target, score, criticals); click to open, or
-  use the per-row **MD** / **PDF** links to export.
-- **Diff** — pick two reports and see the [diff](../commands/diff.md).
-- **Suppressions** — list/add/remove muted findings; each Dashboard finding also
-  has a **mute 24h** button. See [`suppress`](../commands/suppress.md).
-- **Schedules** — create/list/delete cron schedules.
-- **Fleet** — score cards for the instances configured via `--fleet` (below).
+- **Health**: score, severity counts, an overview (keys, streams, scripts, clients
+  by state, memory, hit rate, commands per second), the categories that lost points,
+  and the findings. Expand a finding for its evidence, fixes and commands to check it
+  yourself, or mute it for 24 hours. Opens on the latest stored report.
+- **Explore**: browse keys read-only with metadata and a bounded preview. Tick
+  **Read full values** to read whole values. See the [Explore guide](explore.md).
+- **History**: trends per target and past reports, with Markdown and PDF export.
+- **Diff**: pick two reports and see the [diff](../commands/diff.md).
+- **Muted**: list, add or remove muted findings. See [`suppress`](../commands/suppress.md).
+- **Schedules**: create, list or delete cron schedules. They live in memory and are
+  gone when the server restarts.
+- **Fleet**: score cards for the instances configured via `--fleet` (below).
+
+The browser remembers the last target, unless it contains credentials.
 
 ## JSON API
 
@@ -73,7 +73,7 @@ channels. For unattended runs, prefer a Kubernetes CronJob or CI job calling
 
 ## Notifications
 
-Configure Slack, email, or a generic webhook under `notify:` in the config. A run
+Configure Slack, email, or a generic webhook (`webhook_url`) under `notify:` in the config. A run
 notifies only when findings meet your `fail_on` threshold, and only via channels
 you configured — never based on content discovered in Redis. See
 [Safety](../safety.md).
@@ -99,13 +99,12 @@ targets:
 Each card shows the **latest stored health score** for that target (from
 [history](#history), matched on the redacted target) and links to its latest
 report. A card reads `–` until that target has been analyzed at least once — run
-it from the **Run** view (or on a [schedule](#scheduling)) and the card fills in.
+it with **Analyze** (or on a [schedule](#scheduling)) and the card fills in.
 Without `--fleet`, the view explains how to configure one.
 
 ## PDF / Markdown export
 
-From the **Dashboard**, the **Export** bar links to the markdown and PDF downloads
-for the currently shown report. Directly, the endpoints are
+The **Markdown** and **PDF** buttons on the **Health** view export the report shown. Directly, the endpoints are
 `GET /api/export/{id}.md` and `GET /api/export/{id}.pdf`. PDF rendering uses
 WeasyPrint, which needs native libraries — see
 [Installation](../installation.md#weasyprint-system-libraries-pdf-export).

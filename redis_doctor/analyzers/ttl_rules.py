@@ -170,13 +170,20 @@ class TTLAnalyzer(Analyzer):
 
     def _apply_expectations(self, ctx, keys, tallies) -> None:
         """ttl_required expectations fold matching no-TTL keys into a category."""
+        counted: set[tuple[str, str]] = set()
         for exp in ctx.config.ttl_expectations:
             if not exp.ttl_required:
                 continue
-            token = tokenize_prefix(exp.pattern, 1, ctx.config.scan.prefix_separators)
+            seps = ctx.config.scan.prefix_separators
+            token = tokenize_prefix(exp.pattern, 1, seps)
             cat = _category(token) or "session"
             for ki in keys:
                 if fnmatch.fnmatch(ki.key, exp.pattern) and ki.ttl_seconds == -1:
+                    # The category pass already counted keys of the same category.
+                    already = _category(tokenize_prefix(ki.key, 1, seps)) == cat
+                    if already or (cat, ki.key) in counted:
+                        continue
+                    counted.add((cat, ki.key))
                     t = tallies[cat]
                     t.total += 1
                     t.no_ttl += 1

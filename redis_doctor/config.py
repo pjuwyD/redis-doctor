@@ -74,6 +74,7 @@ class OutputConfig(BaseModel):
 
 class NotifyConfig(BaseModel):
     slack_webhook_url: str | None = None
+    webhook_url: str | None = None
     email: str | None = None
 
 

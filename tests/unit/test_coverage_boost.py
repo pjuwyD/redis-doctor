@@ -133,12 +133,11 @@ def test_safe_redis_pipe_blocks_unsafe(safe_fake):
         safe_fake.pipe([("TYPE", "a"), ("KEYS", "*")])
 
 
-def test_connect_bad_host_raises():
+def test_connect_unreachable_raises():
     from redis_doctor.connection import connect
 
-    target = parse_target(
-        host="nonexistent.invalid", port=6399, connect_timeout=1, socket_timeout=1
-    )
+    # A closed local port, not an unresolvable name: a DNS lookup has no timeout.
+    target = parse_target(host="127.0.0.1", port=1, connect_timeout=1, socket_timeout=1)
     with pytest.raises(RDConnectionError):
         connect(target)
 

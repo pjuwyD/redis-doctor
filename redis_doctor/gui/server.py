@@ -12,12 +12,12 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from ..config import Config
-from ..connection import connect, parse_target
+from ..connection import connect, parse_target, redact_url
 from ..errors import RedisDoctorError
 from ..history.diff import diff_reports
 from ..history.store import HistoryStore
@@ -87,18 +87,22 @@ def create_app(config: Config | None = None, fleet: list[dict] | None = None) ->
         # target), not an opaque 500, so the UI can show the real reason.
         return JSONResponse(status_code=400, content={"detail": str(exc)})
 
+    def _suppressions() -> list | None:
+        return suppress_store.active() if cfg.suppress.enabled else None
+
     def _run_and_store(target: str, do_notify: bool) -> Report:
-        report = analyze_target(target, cfg, suppress_store.active())
+        report = analyze_target(target, cfg, _suppressions())
         store.save(report)
         if do_notify:
             from ..notify import notify as send_notify
 
-            send_notify(report, cfg.notify, cfg.output.fail_on or "warning")
+            fail_on = cfg.output.fail_on
+            send_notify(report, cfg.notify, fail_on if fail_on != "none" else "warning")
         return report
 
     @app.post("/api/analyze")
     def api_analyze(req: AnalyzeRequest):
-        report = analyze_target(req.target, cfg, suppress_store.active())
+        report = analyze_target(req.target, cfg, _suppressions())
         # The dashboard's History and Diff views depend on persisted runs, so the
         # GUI always records to history (unlike the CLI, which honors
         # history.enabled). Only the redacted target is stored.
@@ -130,24 +134,35 @@ def create_app(config: Config | None = None, fleet: list[dict] | None = None) ->
             raise HTTPException(404, "report not found")
         return JSONResponse(diff_reports(b, a).model_dump(mode="json"))
 
+    def _with_next_run(schedule: dict) -> dict:
+        job = scheduler.get_job(schedule["id"]) if scheduler is not None else None
+        next_run = job.next_run_time if job else None
+        return schedule | {"next_run": next_run.isoformat() if next_run else None}
+
     @app.post("/api/schedule")
     def api_schedule_create(req: ScheduleRequest):
+        shown = parse_target(req.target).redacted_url()
         sid = uuid.uuid4().hex[:8]
-        schedules[sid] = {"id": sid, "target": req.target, "cron": req.cron, "notify": req.notify}
         if scheduler is not None:
             from apscheduler.triggers.cron import CronTrigger
 
+            try:
+                trigger = CronTrigger.from_crontab(req.cron)
+            except ValueError as e:
+                raise HTTPException(400, f"invalid cron expression: {e}") from e
             scheduler.add_job(
                 _run_and_store,
-                CronTrigger.from_crontab(req.cron),
+                trigger,
                 args=[req.target, req.notify],
                 id=sid,
             )
-        return schedules[sid]
+        # Only the job holds the password; what the API returns is redacted.
+        schedules[sid] = {"id": sid, "target": shown, "cron": req.cron, "notify": req.notify}
+        return _with_next_run(schedules[sid])
 
     @app.get("/api/schedule")
     def api_schedule_list():
-        return list(schedules.values())
+        return [_with_next_run(s) for s in schedules.values()]
 
     @app.delete("/api/schedule/{sid}")
     def api_schedule_delete(sid: str):
@@ -170,9 +185,18 @@ def create_app(config: Config | None = None, fleet: list[dict] | None = None) ->
             raise HTTPException(404, "report not found")
         from ..output.pdf import render_pdf
 
-        out = Path(cfg.history.path).expanduser().parent / f"report-{report_id}.pdf"
-        render_pdf(report, str(out))
-        return FileResponse(str(out), media_type="application/pdf")
+        try:
+            pdf = render_pdf(report)
+        except (ImportError, OSError) as e:
+            raise HTTPException(
+                501, "PDF export needs WeasyPrint and its Pango system libraries on the server"
+            ) from e
+        name = f"redis-doctor-{report_id}.pdf"
+        return Response(
+            pdf,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{name}"'},
+        )
 
     @app.get("/api/fleet")
     def api_fleet():
@@ -263,11 +287,12 @@ def create_app(config: Config | None = None, fleet: list[dict] | None = None) ->
         # Cache-bust the static assets by file mtime so browsers always pick up a
         # changed app.js / styles.css instead of serving a stale cached copy.
         version = 0
-        for name in ("app.js", "styles.css"):
+        for name in ("app.js", "orb.js", "styles.css"):
             f = STATIC_DIR / name
             if f.exists():
                 version = max(version, int(f.stat().st_mtime))
         html = html.replace("/static/app.js", f"/static/app.js?v={version}")
+        html = html.replace("/static/orb.js", f"/static/orb.js?v={version}")
         html = html.replace("/static/styles.css", f"/static/styles.css?v={version}")
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
@@ -297,7 +322,8 @@ def load_fleet(path: str) -> list[dict]:
     entries: list[dict] = []
     for e in spec.get("targets", []):
         url = e.get("url") if isinstance(e, dict) else e
-        name = e.get("name", url) if isinstance(e, dict) else url
+        shown = redact_url(str(url))
+        name = e.get("name", shown) if isinstance(e, dict) else shown
         entries.append({"name": name, "target": parse_target(url).redacted_url()})
     return entries
 

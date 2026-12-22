@@ -115,9 +115,34 @@ NEVER_ALLOWED: frozenset[str] = frozenset({"KEYS", "MONITOR"})
 # Per-command subcommands that are mutating and therefore blocked unless --allow-write.
 _MUTATING_SUBCOMMANDS: dict[str, frozenset[str]] = {
     "CONFIG": frozenset({"SET", "RESETSTAT", "REWRITE"}),
-    "CLIENT": frozenset({"KILL", "SETNAME", "PAUSE", "UNPAUSE", "NO-EVICT", "NO-TOUCH"}),
+    "CLIENT": frozenset(
+        {"KILL", "SETNAME", "PAUSE", "UNPAUSE", "NO-EVICT", "NO-TOUCH", "REPLY", "UNBLOCK"}
+    ),
     "MEMORY": frozenset({"PURGE", "MALLOC-STATS"}),
     "SLOWLOG": frozenset({"RESET"}),
+    "LATENCY": frozenset({"RESET"}),
+    "SENTINEL": frozenset(
+        {"FAILOVER", "RESET", "REMOVE", "SET", "MONITOR", "FLUSHCONFIG", "SIMULATE-FAILURE"}
+    ),
+    "CLUSTER": frozenset(
+        {
+            "ADDSLOTS",
+            "ADDSLOTSRANGE",
+            "BUMPEPOCH",
+            "DELSLOTS",
+            "DELSLOTSRANGE",
+            "FAILOVER",
+            "FLUSHSLOTS",
+            "FORGET",
+            "MEET",
+            "MIGRATION",
+            "REPLICATE",
+            "RESET",
+            "SAVECONFIG",
+            "SET-CONFIG-EPOCH",
+            "SETSLOT",
+        }
+    ),
     "ACL": frozenset({"SETUSER", "DELUSER", "LOAD", "SAVE"}),
     "SCRIPT": frozenset({"FLUSH", "LOAD", "KILL"}),
     "FUNCTION": frozenset({"LOAD", "DELETE", "FLUSH", "RESTORE", "KILL"}),

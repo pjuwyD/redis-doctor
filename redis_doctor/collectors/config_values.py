@@ -34,8 +34,8 @@ class ConfigValuesCollector(Collector):
         for key in CONFIG_KEYS:
             res = ctx.redis.execute("CONFIG", "GET", key)
             # CONFIG GET returns [key, value] or a dict depending on client parsing.
-            if isinstance(res, dict):
-                values.update({str(k): str(v) for k, v in res.items()})
-            elif isinstance(res, (list, tuple)) and len(res) >= 2:
-                values[str(res[0])] = str(res[1])
+            if isinstance(res, (list, tuple)):
+                res = dict(zip(res[::2], res[1::2], strict=False))
+            # Dragonfly answers with underscores in the names (tcp_keepalive).
+            values.update({str(k).replace("_", "-"): str(v) for k, v in (res or {}).items()})
         return values

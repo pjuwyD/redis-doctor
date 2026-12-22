@@ -7,6 +7,7 @@ command even by accident.
 
 from __future__ import annotations
 
+import re
 import ssl
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -16,6 +17,20 @@ from . import safety
 from .errors import ConnectionError as RDConnectionError
 from .logging import register_secret
 from .models.target import RedisTarget
+
+_URL_PASSWORD = re.compile(r"(://[^:@/]*:).*@")
+
+
+def redact_url(url: str) -> str:
+    """Mask the password in a raw URL, keeping the rest exactly as written."""
+    return _URL_PASSWORD.sub(r"\1***@", url)
+
+
+def _as_int(text: str, what: str) -> int:
+    try:
+        return int(text)
+    except ValueError as e:
+        raise RDConnectionError(f"Invalid {what} in target URL: {text!r}") from e
 
 
 def parse_target(
@@ -44,28 +59,34 @@ def parse_target(
     )
 
     if url:
+        if "://" not in url:
+            url = f"redis://{url}"  # bare host:port
         parsed = urlparse(url)
         scheme = parsed.scheme.lower()
+        query_db = parse_qs(parsed.query).get("db")
         if scheme == "unix":
             t.socket_path = parsed.path or None
-            qs = parse_qs(parsed.query)
-            if "db" in qs:
-                t.db = int(qs["db"][0])
         elif scheme in ("redis", "rediss"):
-            t.tls = scheme == "rediss"
+            t.tls = tls or scheme == "rediss"
             if parsed.hostname:
                 t.host = parsed.hostname
-            if parsed.port:
-                t.port = parsed.port
+            try:
+                url_port = parsed.port
+            except ValueError as e:
+                raise RDConnectionError(f"Invalid port in target URL: {e}") from e
+            if url_port:
+                t.port = url_port
             if parsed.username:
                 t.username = unquote(parsed.username)
             if parsed.password is not None:
                 t.password = unquote(parsed.password)
             path = parsed.path.lstrip("/")
             if path:
-                t.db = int(path)
+                t.db = _as_int(path, "db")
         else:
             raise RDConnectionError(f"Unsupported scheme: {parsed.scheme!r}")
+        if query_db:
+            t.db = _as_int(query_db[0], "db")
 
     # Explicit flags take precedence.
     if host is not None:
@@ -82,6 +103,48 @@ def parse_target(
     t.has_password = bool(t.password)
     register_secret(t.password)
     return t
+
+
+def _as_map(value):
+    """A RESP2 map arrives as a flat [k, v, k, v] list; RESP3 already gives a dict."""
+    if isinstance(value, (list, tuple)):
+        return dict(zip(value[::2], value[1::2], strict=False))
+    return value
+
+
+def _as_maps(value):
+    return [_as_map(v) for v in value or []]
+
+
+def _function_stats(value):
+    out = _as_map(value)
+    if isinstance(out, dict):
+        out = {k: _as_map(v) for k, v in out.items()}
+        if isinstance(out.get("engines"), dict):
+            out["engines"] = {k: _as_map(v) for k, v in out["engines"].items()}
+    return out
+
+
+def _function_list(value):
+    libs = _as_maps(value)
+    for lib in libs:
+        if isinstance(lib, dict) and "functions" in lib:
+            lib["functions"] = _as_maps(lib["functions"])
+    return libs
+
+
+# redis-py only parses these when called through its own helper methods, so on RESP2
+# (the default before redis-py 8) the raw replies need normalizing here.
+_NORMALIZERS = {
+    ("XINFO", "STREAM"): _as_map,
+    ("XINFO", "GROUPS"): _as_maps,
+    ("XINFO", "CONSUMERS"): _as_maps,
+    ("FUNCTION", "STATS"): _function_stats,
+    ("FUNCTION", "LIST"): _function_list,
+    ("SENTINEL", "MASTER"): _as_map,
+    ("SENTINEL", "REPLICAS"): _as_maps,
+    ("SENTINEL", "SLAVES"): _as_maps,
+}
 
 
 class SafeRedis:
@@ -108,7 +171,9 @@ class SafeRedis:
         safety.check_command(
             command, *args, allow_write=self.allow_write, allow_expensive=self.allow_expensive
         )
-        return self.client.execute_command(command, *args)
+        reply = self.client.execute_command(command, *args)
+        normalize = _NORMALIZERS.get((command.upper(), str(args[0]).upper())) if args else None
+        return normalize(reply) if normalize else reply
 
     def pipe(self, commands: list[tuple]) -> list:
         """Run many read commands in one pipeline. Each item is (cmd, *args).
@@ -143,6 +208,8 @@ def _build_kwargs(target: RedisTarget) -> dict:
         "socket_timeout": target.socket_timeout,
         "socket_connect_timeout": target.connect_timeout,
         "decode_responses": True,
+        # Keys, values and slowlog arguments can hold arbitrary bytes.
+        "encoding_errors": "backslashreplace",
     }
     if target.socket_path:
         kwargs["unix_socket_path"] = target.socket_path
@@ -162,12 +229,13 @@ def connect(
     target: RedisTarget, allow_write: bool = False, allow_expensive: bool = False
 ) -> SafeRedis:
     """Open a connection and verify it with PING. Raises RDConnectionError on failure."""
+    client = redis.Redis(**_build_kwargs(target))
+    safe = SafeRedis(client, target, allow_write=allow_write, allow_expensive=allow_expensive)
     try:
-        client = redis.Redis(**_build_kwargs(target))
-        safe = SafeRedis(client, target, allow_write=allow_write, allow_expensive=allow_expensive)
         safe.ping()
         return safe
     except redis.AuthenticationError as e:
         raise RDConnectionError(f"Authentication failed: {e}") from e
-    except (redis.ConnectionError, redis.TimeoutError, OSError) as e:
+    except (redis.RedisError, OSError) as e:
+        safe.close()
         raise RDConnectionError(f"Could not connect to {target.redacted_url()}: {e}") from e

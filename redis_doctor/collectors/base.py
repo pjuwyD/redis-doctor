@@ -41,6 +41,10 @@ class Collector(ABC):
             ctx.skip(self.name, f"redis error: {e}")
             log.warning("collector %s skipped: %s", self.name, e)
             return None
+        except Exception as e:  # an unexpected reply must not abort the whole run
+            ctx.skip(self.name, f"collector error: {e}")
+            log.warning("collector %s failed: %s", self.name, e)
+            return None
 
 
 def _permission_reason(message: str, name: str) -> str:

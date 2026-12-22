@@ -101,7 +101,7 @@ def collect_sentinel(
         finally:
             sr.close()
 
-    topo.configured_sentinels = topo.reachable_sentinels + num_other
+    topo.configured_sentinels = max(len(nodes), num_other + 1 if topo.reachable_sentinels else 0)
     return topo
 
 

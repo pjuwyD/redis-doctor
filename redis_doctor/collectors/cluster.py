@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-import redis
-
-from ..connection import SafeRedis, parse_target
+from ..connection import SafeRedis, connect
+from ..models.target import RedisTarget
 
 TOTAL_SLOTS = 16384
 
@@ -89,25 +88,28 @@ def _parse_nodes(raw) -> list[ClusterNode]:
                 master_id=master_id,
                 link_state=link_state,
                 slots=slot_count,
-                failed=any("fail" in f for f in flags),
+                failed=any(f in ("fail", "fail?") for f in flags),
             )
         )
     return nodes
 
 
-def _enrich_node(node: ClusterNode, password: str | None) -> None:
-    host, _, port = node.addr.partition(":")
+def _enrich_node(node: ClusterNode, seed: RedisTarget, password: str | None) -> None:
+    host, _, port = node.addr.rpartition(":")
     try:
-        target = parse_target(host=host, port=int(port), password=password)
-        client = redis.Redis(
-            host=target.host,
-            port=target.port,
-            password=password,
-            socket_timeout=3,
-            socket_connect_timeout=3,
-            decode_responses=True,
+        sr = connect(
+            seed.model_copy(
+                update={
+                    "host": host,
+                    "port": int(port),
+                    "db": 0,
+                    "socket_path": None,
+                    "password": password or seed.password,
+                    "socket_timeout": 3,
+                    "connect_timeout": 3,
+                }
+            )
         )
-        sr = SafeRedis(client, target)
         info = sr.execute("INFO", "all")
         from .info import parse_info
 
@@ -137,5 +139,5 @@ def collect_cluster(redis_conn: SafeRedis, password: str | None = None) -> Clust
     data.nodes = _parse_nodes(redis_conn.execute("CLUSTER", "NODES"))
     for node in data.nodes:
         if node.role == "master" and not node.failed:
-            _enrich_node(node, password)
+            _enrich_node(node, redis_conn.target, password)
     return data

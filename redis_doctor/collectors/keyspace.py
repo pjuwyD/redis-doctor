@@ -130,7 +130,7 @@ class KeyspaceCollector(Collector):
             )
 
         scanned = len(key_names)
-        complete = scan_finished and scanned >= dbsize
+        complete = scan_finished
         if not complete:
             ctx.sampled = True
 
@@ -175,7 +175,11 @@ class KeyspaceCollector(Collector):
                 break
             if (time.monotonic() - start) >= scan.max_seconds:
                 break
-        return names[: scan.sample_size]
+        # SCAN may return the same key more than once.
+        unique = list(dict.fromkeys(names))
+        if len(unique) > scan.sample_size:
+            self._scan_finished = False
+        return unique[: scan.sample_size]
 
     def _enrich(self, ctx, key_names: list[str]) -> tuple[list[KeyInfo], int]:
         if not key_names:

@@ -4,156 +4,124 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>redis-doctor</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%23c8ff3d'/%3E%3Cpath d='M4 12h4l2-5 4 10 2-5h4' fill='none' stroke='%230d1200' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <script>try { const t = localStorage.getItem("rd.look") || "dark"; document.documentElement.style.colorScheme = t === "auto" ? "light dark" : t; } catch {}</script>
   <link rel="stylesheet" href="/static/styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
+<div class="wrap">
   <header>
-    <h1>redis-doctor</h1>
-    <nav id="nav">
-      <button data-view="dashboard" class="active">Dashboard</button>
-      <button data-view="run">Run</button>
-      <button data-view="explore">Explore</button>
-      <button data-view="history">History</button>
-      <button data-view="diff">Diff</button>
-      <button data-view="suppressions">Suppressions</button>
-      <button data-view="schedules">Schedules</button>
-      <button data-view="fleet">Fleet</button>
+    <div class="logo" title="redis-doctor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.500-6 5 12 2.500-6h4"/></svg></div>
+    <nav class="tabs" id="nav" aria-label="Views">
+      <button data-view="dashboard" data-icon="chart">Health</button>
+      <button data-view="explore" data-icon="search">Explore</button>
+      <button data-view="history" data-icon="clock">History</button>
+      <button data-view="diff" data-icon="diff">Diff</button>
+      <button data-view="suppressions" data-icon="mute">Muted</button>
+      <button data-view="schedules" data-icon="cal">Schedules</button>
+      <button data-view="fleet" data-icon="stack">Fleet</button>
     </nav>
+    <button class="themebtn" id="theme"></button>
   </header>
 
+  <form class="topline" id="run-form">
+    <div class="brand"><h1>redis-doctor</h1><div class="sub">read-only</div></div>
+    <input id="target" class="field mono" type="text" placeholder="redis://localhost:6379" aria-label="Redis target" spellcheck="false" autocomplete="off" />
+    <button type="submit" class="btn primary" id="run-btn">Analyze</button>
+  </form>
+
   <main>
-    <section id="run" class="view">
-      <h2>Run analysis</h2>
-      <form id="run-form">
-        <input id="target" type="text" placeholder="redis://localhost:6379" size="40" />
-        <button type="submit">Analyze</button>
-      </form>
-      <p id="run-status"></p>
+    <section id="dashboard" class="view">
+      <div class="stage">
+        <canvas id="orb" aria-hidden="true"></canvas>
+        <div class="hero-top">
+          <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
+            <circle class="ticks" cx="100" cy="100" r="96" pathLength="100"/>
+            <circle class="arc" id="arc" cx="100" cy="100" r="96" pathLength="100"/>
+          </svg>
+          <div class="hero-txt" id="hero"></div>
+        </div>
+      </div>
+      <div id="dash-content" hidden>
+        <div id="overview"></div>
+        <div id="cat-wrap"><h2>Where the problems are <span class="hint">category score out of 100</span></h2><div class="card bars" id="cats"></div></div>
+        <h2>Findings <span class="spacer"></span><span class="seg" id="sev"></span></h2>
+        <div id="findings"></div>
+        <div id="skipped"></div>
+      </div>
     </section>
 
     <section id="explore" class="view">
-      <h2>Explore</h2>
-      <p class="muted">
-        Browse keys read-only. By default you see metadata and a small bounded
-        preview. Unlock to read full values (heavier; off by default).
-      </p>
-      <form id="explore-form">
-        <input id="exp-target" type="text" placeholder="redis://localhost:6379" size="34" />
-        <input id="exp-db" type="number" min="0" placeholder="db" title="logical DB number (optional)" style="width:4.5rem" />
-        <input id="exp-match" type="text" placeholder="match e.g. session:*" size="22" />
-        <button type="submit">Scan</button>
-        <button type="button" id="exp-functions">Scripts &amp; Functions</button>
-        <label class="lock">
-          <input id="exp-unlock" type="checkbox" />
-          <span id="exp-lock-label">🔒 full reads locked</span>
-        </label>
+      <h2>Explore <span class="hint">keys are read with SCAN, nothing is written</span></h2>
+      <form id="explore-form" class="formrow">
+        <input id="exp-match" class="field mono grow" type="text" placeholder="match, e.g. session:*" aria-label="Match pattern" spellcheck="false" />
+        <input id="exp-db" class="field mono num" type="number" min="0" placeholder="db" aria-label="Logical DB number" title="Logical DB, the one in the target URL if empty" />
+        <button type="submit" class="btn primary">Scan</button>
+        <button type="button" class="btn" id="exp-functions">Scripts &amp; functions</button>
+        <label class="chk" title="Reads whole values, which is heavier on the server"><input id="exp-unlock" type="checkbox" /> Read full values</label>
       </form>
-      <p id="explore-status" class="muted"></p>
+      <p id="explore-status" class="hint" role="status"></p>
       <div class="explore-grid">
-        <div id="explore-keys"></div>
-        <div id="explore-detail"></div>
-      </div>
-      <button id="explore-more" hidden>Load more</button>
-    </section>
-
-    <section id="dashboard" class="view active">
-      <div id="dash-empty">Run an analysis to see results.</div>
-      <div id="dash-content" hidden>
-        <div class="cards">
-          <div class="card"><div class="big" id="score">–</div><div>Health score</div></div>
-          <div class="card crit"><div class="big" id="c-crit">0</div><div>Critical</div></div>
-          <div class="card warn"><div class="big" id="c-warn">0</div><div>Warning</div></div>
-          <div class="card info"><div class="big" id="c-info">0</div><div>Info</div></div>
-        </div>
-        <div id="export-bar" class="export-bar" hidden>
-          Export:
-          <a id="exp-md" target="_blank" rel="noopener">Markdown</a> ·
-          <a id="exp-pdf" target="_blank" rel="noopener">PDF</a>
-        </div>
-        <div id="overview"></div>
-        <div id="cat-wrap">
-          <h3 class="section-h">Categories with findings</h3>
-          <canvas id="cat-chart" height="120"></canvas>
-        </div>
-        <h3 class="section-h">Findings</h3>
-        <div id="findings"></div>
+        <div class="table keys"><div id="explore-keys"></div><button id="explore-more" class="btn sm" hidden>Load more</button></div>
+        <div class="card" id="explore-detail"></div>
       </div>
     </section>
 
     <section id="history" class="view">
-      <h2>History</h2>
-      <button id="refresh-history">Refresh</button>
-      <div id="trends" hidden>
-        <h3 class="section-h">Trends</h3>
-        <div class="trend-controls">
-          <label>Target <select id="trend-target"></select></label>
-          <label>Metric
-            <select id="trend-metric">
-              <option value="health_score">Health score</option>
-              <option value="memory_bytes">Memory used</option>
-              <option value="keys">Keys</option>
-              <option value="idle_clients">Idle clients (&gt;1h)</option>
-              <option value="stream_length">Stream length</option>
-            </select>
-          </label>
+      <h2>History <span class="spacer"></span><button class="btn sm" id="refresh-history">Refresh</button></h2>
+      <div id="trends" class="card" hidden>
+        <div class="formrow">
+          <span class="seg" id="trend-metric"></span><span class="spacer"></span>
+          <select id="trend-target" class="field mono" aria-label="Target"></select>
         </div>
-        <canvas id="trend-chart" height="120"></canvas>
+        <div id="trend-chart"></div>
       </div>
-      <table id="history-table"><thead><tr>
-        <th>ID</th><th>Time</th><th>Target</th><th>Score</th><th>Critical</th><th></th>
-      </tr></thead><tbody></tbody></table>
+      <div class="table" id="history-table"></div>
     </section>
 
     <section id="diff" class="view">
-      <h2>Diff</h2>
-      <form id="diff-form">
-        <input id="diff-before" type="number" placeholder="before id" />
-        <input id="diff-after" type="number" placeholder="after id" />
-        <button type="submit">Compare</button>
+      <h2>Diff <span class="hint">what changed between two reports</span></h2>
+      <form id="diff-form" class="formrow">
+        <select id="diff-before" class="field mono grow" aria-label="Before"></select>
+        <span class="hint">to</span>
+        <select id="diff-after" class="field mono grow" aria-label="After"></select>
+        <button type="submit" class="btn primary">Compare</button>
       </form>
-      <pre id="diff-output"></pre>
+      <div id="diff-output"></div>
     </section>
 
     <section id="suppressions" class="view">
-      <h2>Suppressions</h2>
-      <p class="muted">
-        Mute a finding for a window without disabling its rule. Muted findings are
-        not scored and do not affect exit codes. You can also mute a finding from
-        the Dashboard.
-      </p>
-      <form id="suppress-form">
-        <input id="sup-id" type="text" placeholder="finding id e.g. memory.high_usage" size="26" />
-        <input id="sup-affected" type="text" placeholder="affected (optional)" size="18" />
-        <input id="sup-target" type="text" placeholder="target (optional)" size="18" />
-        <input id="sup-hours" type="number" value="24" min="1" title="hours" style="width:5rem" />
-        <input id="sup-reason" type="text" placeholder="reason (optional)" size="18" />
-        <button type="submit">Mute</button>
+      <h2>Muted findings <span class="hint">not scored until the mute expires, the rule stays on</span></h2>
+      <form id="suppress-form" class="formrow">
+        <input id="sup-id" class="field mono grow" type="text" required placeholder="finding id, e.g. memory.high_usage" aria-label="Finding id" />
+        <input id="sup-affected" class="field mono" type="text" placeholder="affected (optional)" aria-label="Affected item" />
+        <input id="sup-target" class="field mono" type="text" placeholder="target (optional)" aria-label="Target" />
+        <input id="sup-reason" class="field" type="text" placeholder="reason (optional)" aria-label="Reason" />
+        <label class="chk"><input id="sup-hours" class="field mono num" type="number" value="24" min="1" /> hours</label>
+        <button type="submit" class="btn primary">Mute</button>
       </form>
-      <table id="suppress-table"><thead><tr>
-        <th>ID</th><th>Finding</th><th>Scope</th><th>Until</th><th>Reason</th><th></th>
-      </tr></thead><tbody></tbody></table>
+      <div class="table" id="suppress-table"></div>
     </section>
 
     <section id="schedules" class="view">
-      <h2>Schedules</h2>
-      <form id="schedule-form">
-        <input id="sched-target" type="text" placeholder="redis://localhost:6379" />
-        <input id="sched-cron" type="text" placeholder="0 * * * *" />
-        <label><input id="sched-notify" type="checkbox" /> notify</label>
-        <button type="submit">Create</button>
+      <h2>Schedules <span class="hint">kept in memory, gone when the server restarts</span></h2>
+      <form id="schedule-form" class="formrow">
+        <input id="sched-target" class="field mono grow" type="text" required placeholder="redis://localhost:6379" aria-label="Target" spellcheck="false" autocomplete="off" />
+        <input id="sched-cron" class="field mono" type="text" required placeholder="0 * * * *" aria-label="Cron expression" />
+        <label class="chk"><input id="sched-notify" type="checkbox" /> Notify</label>
+        <button type="submit" class="btn primary">Create</button>
       </form>
-      <table id="schedule-table"><thead><tr>
-        <th>ID</th><th>Target</th><th>Cron</th><th>Notify</th><th></th>
-      </tr></thead><tbody></tbody></table>
+      <div class="table" id="schedule-table"></div>
     </section>
 
     <section id="fleet" class="view">
-      <h2>Fleet</h2>
-      <div id="fleet-cards" class="cards"></div>
+      <h2>Fleet <span class="hint">latest stored score per instance</span></h2>
+      <div id="fleet-cards" class="grid"></div>
     </section>
   </main>
-
-  <script src="/static/app.js"></script>
+</div>
+<div class="toasts" id="toasts" role="status"></div>
+<script src="/static/app.js"></script>
+<script src="/static/orb.js"></script>
 </body>
 </html>

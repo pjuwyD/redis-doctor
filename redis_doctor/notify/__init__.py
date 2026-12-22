@@ -7,6 +7,7 @@ the fail-on threshold — never by content discovered in Redis.
 from __future__ import annotations
 
 from ..config import NotifyConfig
+from ..logging import get_logger
 from ..models.report import Report
 from . import email, slack, webhook
 
@@ -32,12 +33,20 @@ def notify(report: Report, cfg: NotifyConfig, fail_on: str = "warning") -> list[
     if not _meets_threshold(report, fail_on):
         return []
     sent: list[str] = []
-    if cfg.slack_webhook_url:
-        slack.send(cfg.slack_webhook_url, report)
-        sent.append("slack")
-    if cfg.email:
-        email.send(cfg.email, report)
-        sent.append("email")
+    for name, destination, channel in (
+        ("slack", cfg.slack_webhook_url, slack),
+        ("email", cfg.email, email),
+        ("webhook", cfg.webhook_url, webhook),
+    ):
+        if not destination:
+            continue
+        try:
+            channel.send(destination, report)
+        except Exception as e:  # an unreachable channel must not lose the report
+            # The exception text can contain the webhook URL, which is a secret.
+            get_logger().warning("%s notification failed: %s", name, type(e).__name__)
+            continue
+        sent.append(name)
     return sent
 
 

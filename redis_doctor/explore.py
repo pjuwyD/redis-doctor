@@ -204,6 +204,9 @@ def scan_page(
 ) -> dict[str, Any]:
     """One page of keys (with metadata) using SCAN. Never uses KEYS.
 
+    `page_limit` ends the page, it does not trim it: SCAN has already moved past
+    every key in the last batch, so a dropped key would never be listed.
+
     Returns {cursor, keys:[{key,type,ttl,memory,size}], complete}.
     """
     names: list[str] = []
@@ -222,7 +225,7 @@ def scan_page(
         if cur == 0 or len(names) >= page_limit or iterations >= 50:
             break
 
-    keys = _enrich(safe, names[:page_limit])
+    keys = _enrich(safe, names)
     return {"cursor": cur, "keys": keys, "complete": cur == 0}
 
 
@@ -295,15 +298,15 @@ def _preview(
         if ktype == "string":
             return _string_preview(safe, key, size, full)
         if ktype == "hash":
-            return _hash_preview(safe, key, full)
+            return _hash_preview(safe, key, size, full)
         if ktype == "set":
-            return _set_preview(safe, key, full)
+            return _set_preview(safe, key, size, full)
         if ktype == "zset":
-            return _zset_preview(safe, key, full)
+            return _zset_preview(safe, key, size, full)
         if ktype == "list":
             return _list_preview(safe, key, size, full)
         if ktype == "stream":
-            return _stream_preview(safe, key, full)
+            return _stream_preview(safe, key, size, full)
     except Exception as e:  # never let a peek crash the request
         return {"error": str(e)}, False
     return None, False
@@ -319,29 +322,36 @@ def _string_preview(safe, key, size, full) -> tuple[Any, bool]:
     return sliced, truncated
 
 
-def _hash_preview(safe, key, full) -> tuple[Any, bool]:
+def _partial(shown: int, size: int | None) -> bool:
+    return size is None or shown < size
+
+
+def _hash_preview(safe, key, size, full) -> tuple[Any, bool]:
     if full:
         items = _dict_capped(safe.execute("HGETALL", key))
-        return items, len(items) >= FULL_MAX_ELEMENTS
+        return items, _partial(len(items), size)
     _cur, batch = safe.execute("HSCAN", key, 0, "COUNT", PEEK_COUNT)
-    pairs = _scan_pairs(batch)[:PEEK_COUNT]
-    return {k: v for k, v in pairs}, True
+    items = dict(_scan_pairs(batch)[:PEEK_COUNT])
+    return items, _partial(len(items), size)
 
 
-def _set_preview(safe, key, full) -> tuple[Any, bool]:
+def _set_preview(safe, key, size, full) -> tuple[Any, bool]:
     if full:
         members = _scan_members(safe.execute("SMEMBERS", key))
         return members[:FULL_MAX_ELEMENTS], len(members) > FULL_MAX_ELEMENTS
     _cur, batch = safe.execute("SSCAN", key, 0, "COUNT", PEEK_COUNT)
-    return _scan_members(batch)[:PEEK_COUNT], True
+    members = _scan_members(batch)[:PEEK_COUNT]
+    return members, _partial(len(members), size)
 
 
-def _zset_preview(safe, key, full) -> tuple[Any, bool]:
+def _zset_preview(safe, key, size, full) -> tuple[Any, bool]:
     if full:
         raw = safe.execute("ZRANGE", key, 0, FULL_MAX_ELEMENTS - 1, "WITHSCORES")
-        return _scan_pairs(raw), False
+        pairs = _scan_pairs(raw)
+        return pairs, _partial(len(pairs), size)
     _cur, batch = safe.execute("ZSCAN", key, 0, "COUNT", PEEK_COUNT)
-    return _scan_pairs(batch)[:PEEK_COUNT], True
+    pairs = _scan_pairs(batch)[:PEEK_COUNT]
+    return pairs, _partial(len(pairs), size)
 
 
 def _list_preview(safe, key, size, full) -> tuple[Any, bool]:
@@ -353,11 +363,11 @@ def _list_preview(safe, key, size, full) -> tuple[Any, bool]:
     return {"head": head, "tail": tail}, (size or 0) > 2
 
 
-def _stream_preview(safe, key, full) -> tuple[Any, bool]:
+def _stream_preview(safe, key, size, full) -> tuple[Any, bool]:
     n = FULL_MAX_ELEMENTS if full else PEEK_COUNT
     entries = safe.execute("XRANGE", key, "-", "+", "COUNT", n) or []
     out = [{"id": _s(e[0]), "fields": _dict_capped(e[1])} for e in entries]
-    return out, not full
+    return out, _partial(len(out), size)
 
 
 def _scan_pairs(batch) -> list[tuple[str, str]]:

@@ -49,6 +49,7 @@ class SecurityCollector(Collector):
 
         requirepass = _config_get(ctx.redis, "requirepass")
         data["requirepass_set"] = bool(requirepass)  # never store the value
+        data["connected_with_password"] = ctx.redis.target.has_password
         data["protected_mode"] = _config_get(ctx.redis, "protected-mode")
 
         try:

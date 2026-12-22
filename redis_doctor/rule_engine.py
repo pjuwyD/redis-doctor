@@ -47,6 +47,17 @@ class RuleConfig:
         return self.params.get(key, default)
 
 
+# Rule params that a global threshold also controls. The shipped pack sets defaults
+# for them, which must not beat a threshold the user set.
+_THRESHOLD_PARAMS = {
+    "memory.high_usage": {
+        "warning_pct": "memory_warning_pct",
+        "critical_pct": "memory_critical_pct",
+    },
+    "memory.high_fragmentation": {"warning_ratio": "fragmentation_warning_ratio"},
+}
+
+
 class RuleEngine:
     def __init__(self, rules: dict[str, dict[str, Any]], ignored: set[str]):
         self._rules = rules
@@ -55,6 +66,11 @@ class RuleEngine:
     @classmethod
     def from_config(cls, config: Config) -> RuleEngine:
         merged = _load_default_rules()
+        for rule_id, params in _THRESHOLD_PARAMS.items():
+            for param, threshold in params.items():
+                if threshold in config.thresholds.model_fields_set:
+                    value = getattr(config.thresholds, threshold)
+                    merged.setdefault(rule_id, {})[param] = value
         for rule_id, override in (config.rules or {}).items():
             base = dict(merged.get(rule_id, {}))
             base.update(override or {})

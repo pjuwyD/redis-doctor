@@ -32,6 +32,15 @@ class MemoryAnalyzer(Analyzer):
         critical_pct = (
             rule.get("critical_pct", th.memory_critical_pct) if rule else th.memory_critical_pct
         )
+        noeviction_pct = NOEVICTION_USAGE_PCT
+        fragmentation_ratio = th.fragmentation_warning_ratio
+        if ctx.rules:
+            noeviction_pct = ctx.rules.get("memory.high_usage_noeviction").get(
+                "usage_pct", noeviction_pct
+            )
+            fragmentation_ratio = ctx.rules.get("memory.high_fragmentation").get(
+                "warning_ratio", fragmentation_ratio
+            )
         findings: list[Finding] = []
         used = stats.used_memory
         maxmem = stats.maxmemory
@@ -44,7 +53,7 @@ class MemoryAnalyzer(Analyzer):
         # When the noeviction-specific critical fires it is strictly more
         # informative, so the generic high_usage finding is skipped to avoid two
         # criticals about the same metric.
-        noeviction_hit = policy == "noeviction" and pct is not None and pct >= NOEVICTION_USAGE_PCT
+        noeviction_hit = policy == "noeviction" and pct is not None and pct >= noeviction_pct
 
         if pct is not None and not noeviction_hit:
             if pct >= critical_pct:
@@ -82,7 +91,7 @@ class MemoryAnalyzer(Analyzer):
                     )
                 )
 
-        if stats.mem_fragmentation_ratio > th.fragmentation_warning_ratio:
+        if stats.mem_fragmentation_ratio > fragmentation_ratio:
             findings.append(
                 Finding(
                     id="memory.high_fragmentation",

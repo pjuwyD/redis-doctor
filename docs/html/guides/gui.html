@@ -64,16 +64,15 @@
 redis-doctor serve --host 127.0.0.1 --port 8787</code></pre>
 <p>It binds to <code>127.0.0.1</code> by default — <strong>no data leaves the machine</strong>. Passwords entered for a run are used only for that request and are never persisted; the stored report carries only the redacted target.</p>
 <h2 id="views">Views<a class="anchor" href="#views">#</a></h2>
-<p>The single-page app (vanilla JS + Chart.js, no build step) offers:</p>
-<ul><li><strong>Dashboard</strong> — health-score, severity counts, an <strong>Overview</strong> (keys / streams /</li></ul>
-<p>scripts / clients with a client-state bar / memory / hit-rate / ops-sec), a chart of only the categories that have findings, and the findings list with expand-for-detail and a per-finding mute button. When the report is persisted (always, for runs started from the GUI), an <strong>Export: Markdown · PDF</strong> bar links to the download endpoints.</p>
-<ul><li><strong>Run</strong> — enter a target and analyze live.</li><li><strong>Explore</strong> — browse keys read-only with metadata + bounded preview, and a lock</li></ul>
-<p>to unlock full value reads. See the <a href="explore.html">Explore guide</a>.</p>
-<ul><li><strong>History</strong> — past reports (time, target, score, criticals); click to open, or</li></ul>
-<p>use the per-row <strong>MD</strong> / <strong>PDF</strong> links to export.</p>
-<ul><li><strong>Diff</strong> — pick two reports and see the <a href="../commands/diff.html">diff</a>.</li><li><strong>Suppressions</strong> — list/add/remove muted findings; each Dashboard finding also</li></ul>
-<p>has a <strong>mute 24h</strong> button. See <a href="../commands/suppress.html"><code>suppress</code></a>.</p>
-<ul><li><strong>Schedules</strong> — create/list/delete cron schedules.</li><li><strong>Fleet</strong> — score cards for the instances configured via <code>--fleet</code> (below).</li></ul>
+<p>The single-page app is plain JavaScript with no build step and loads nothing from the internet, so it also works offline. The target field at the top is shared by <strong>Analyze</strong> and Explore.</p>
+<ul><li><strong>Health</strong>: score, severity counts, an overview (keys, streams, scripts, clients</li></ul>
+<p>by state, memory, hit rate, commands per second), the categories that lost points, and the findings. Expand a finding for its evidence, fixes and commands to check it yourself, or mute it for 24 hours. Opens on the latest stored report.</p>
+<ul><li><strong>Explore</strong>: browse keys read-only with metadata and a bounded preview. Tick</li></ul>
+<p><strong>Read full values</strong> to read whole values. See the <a href="explore.html">Explore guide</a>.</p>
+<ul><li><strong>History</strong>: trends per target and past reports, with Markdown and PDF export.</li><li><strong>Diff</strong>: pick two reports and see the <a href="../commands/diff.html">diff</a>.</li><li><strong>Muted</strong>: list, add or remove muted findings. See <a href="../commands/suppress.html"><code>suppress</code></a>.</li><li><strong>Schedules</strong>: create, list or delete cron schedules. They live in memory and are</li></ul>
+<p>gone when the server restarts.</p>
+<ul><li><strong>Fleet</strong>: score cards for the instances configured via <code>--fleet</code> (below).</li></ul>
+<p>The browser remembers the last target, unless it contains credentials.</p>
 <h2 id="json-api">JSON API<a class="anchor" href="#json-api">#</a></h2>
 <pre><code class="language-text">POST   /api/analyze      { target, options }        -&gt; Report JSON
 GET    /api/reports                                  -&gt; saved report metadata
@@ -94,7 +93,7 @@ GET    /api/fleet                                    -&gt; configured fleet card
 <h2 id="scheduling">Scheduling<a class="anchor" href="#scheduling">#</a></h2>
 <p>Schedules are backed by APScheduler. A schedule is <code>{ target, cron, notify }</code>; on fire it runs the pipeline, saves to history, and notifies per the configured channels. For unattended runs, prefer a Kubernetes CronJob or CI job calling <code>analyze --fail-on critical</code> — see <a href="ci.html">CI integration</a>.</p>
 <h2 id="notifications">Notifications<a class="anchor" href="#notifications">#</a></h2>
-<p>Configure Slack, email, or a generic webhook under <code>notify:</code> in the config. A run notifies only when findings meet your <code>fail_on</code> threshold, and only via channels you configured — never based on content discovered in Redis. See <a href="../safety.html">Safety</a>.</p>
+<p>Configure Slack, email, or a generic webhook (<code>webhook_url</code>) under <code>notify:</code> in the config. A run notifies only when findings meet your <code>fail_on</code> threshold, and only via channels you configured — never based on content discovered in Redis. See <a href="../safety.html">Safety</a>.</p>
 <h2 id="fleet">Fleet<a class="anchor" href="#fleet">#</a></h2>
 <p>The Fleet view shows one score card per instance you configure. Provide the list when launching the server:</p>
 <pre><code class="language-bash">redis-doctor serve --fleet fleet.yml</code></pre>
@@ -104,9 +103,9 @@ targets:
     url: redis://cache-1:6379
   - name: prod-queue
     url: redis://queue-1:6379</code></pre>
-<p>Each card shows the <strong>latest stored health score</strong> for that target (from <a href="#history">history</a>, matched on the redacted target) and links to its latest report. A card reads <code>–</code> until that target has been analyzed at least once — run it from the <strong>Run</strong> view (or on a <a href="#scheduling">schedule</a>) and the card fills in. Without <code>--fleet</code>, the view explains how to configure one.</p>
+<p>Each card shows the <strong>latest stored health score</strong> for that target (from <a href="#history">history</a>, matched on the redacted target) and links to its latest report. A card reads <code>–</code> until that target has been analyzed at least once — run it with <strong>Analyze</strong> (or on a <a href="#scheduling">schedule</a>) and the card fills in. Without <code>--fleet</code>, the view explains how to configure one.</p>
 <h2 id="pdf-markdown-export">PDF / Markdown export<a class="anchor" href="#pdf-markdown-export">#</a></h2>
-<p>From the <strong>Dashboard</strong>, the <strong>Export</strong> bar links to the markdown and PDF downloads for the currently shown report. Directly, the endpoints are <code>GET /api/export/{id}.md</code> and <code>GET /api/export/{id}.pdf</code>. PDF rendering uses WeasyPrint, which needs native libraries — see <a href="../installation.html#weasyprint-system-libraries-pdf-export">Installation</a>.</p>
+<p>The <strong>Markdown</strong> and <strong>PDF</strong> buttons on the <strong>Health</strong> view export the report shown. Directly, the endpoints are <code>GET /api/export/{id}.md</code> and <code>GET /api/export/{id}.pdf</code>. PDF rendering uses WeasyPrint, which needs native libraries — see <a href="../installation.html#weasyprint-system-libraries-pdf-export">Installation</a>.</p>
 <div class="pager">
 <a class="prev" href="tui.html">← Terminal UI</a>
 <a class="next" href="ci.html">CI integration →</a>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from ..models.server import ServerInfo
@@ -45,7 +46,7 @@ def _parse_keyspace(d: dict) -> dict[str, dict[str, int]]:
     """
     ks: dict[str, dict[str, int]] = {}
     for key, value in d.items():
-        if not key.startswith("db"):
+        if not re.fullmatch(r"db\d+", key):
             continue
         if isinstance(value, dict):
             ks[key] = {k: int(v) for k, v in value.items() if str(v).lstrip("-").isdigit()}

@@ -69,9 +69,10 @@ code { background: #f4f4f4; padding: 1px 3px; }
 """
 
 
-def render_pdf(report: Report, path: str) -> None:
+def render_pdf(report: Report, path: str | None = None) -> bytes | None:
+    """Write the PDF to `path`, or return its bytes when no path is given."""
     import weasyprint
 
     md = render_markdown(report)
     html = f"<html><head><style>{_STYLE}</style></head><body>{_markdown_to_html(md)}</body></html>"
-    weasyprint.HTML(string=html).write_pdf(path)
+    return weasyprint.HTML(string=html).write_pdf(path)

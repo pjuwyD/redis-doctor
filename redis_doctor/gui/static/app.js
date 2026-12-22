@@ -1,588 +1,688 @@
 "use strict";
 
-const SEV_COLOR = { critical: "#d33", warning: "#e8a300", info: "#888" };
-let catChart = null;
-
-function showView(name) {
-  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === name));
-  document.querySelectorAll("#nav button").forEach((b) =>
-    b.classList.toggle("active", b.dataset.view === name)
-  );
-  if (name === "history") loadHistory();
-  if (name === "schedules") loadSchedules();
-  if (name === "fleet") loadFleet();
-  if (name === "suppressions") loadSuppressions();
-}
+const $ = (s) => document.querySelector(s);
+const svg = (d) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICON = {
+  chart: "M3 12h4l2.500-6 5 12 2.500-6h4",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16 16l5 5",
+  clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3.500 2",
+  diff: "M12 4v8M8 8h8M8 19h8M4 3h16v18H4Z",
+  mute: "M18 16v-5a6 6 0 0 0-9-5.200M6 11v5l-2 2h14M10 21h4M3 3l18 18",
+  cal: "M4 6h16v14H4ZM4 11h16M8 3v5M16 3v5",
+  stack: "M12 3 3 8l9 5 9-5-9-5ZM3 12.500l9 5 9-5M3 17l9 5 9-5",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600 19 19M5 19l1.400-1.400M17.600 6.400 19 5",
+  moon: "M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500Z",
+  auto: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 3v18M12 8h4.500M12 12h6M12 16h4.500",
+};
 
 function esc(v) {
-  return String(v == null ? "" : v)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  return String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
-function escAttr(v) {
-  return esc(v).replace(/"/g, "&quot;");
+const fmtNum = (n) => (n == null ? "–" : Number(n).toLocaleString());
+const plural = (n, word) => `${fmtNum(n)} ${word}${n === 1 ? "" : "s"}`;
+const signed = (n) => (n > 0 ? "+" : "") + fmtNum(n);
+function fmtTime(iso) {
+  const d = new Date(iso);
+  if (!iso || isNaN(d)) return esc(iso || "–");
+  return d.toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
+const scoreTone = (s) => (s < 50 ? "danger" : s < 80 ? "warn" : "ok");
 
-document.querySelectorAll("#nav button").forEach((b) =>
-  b.addEventListener("click", () => showView(b.dataset.view))
-);
-
-async function errorMessage(r) {
-  // Tolerate non-JSON error bodies (e.g. a plain "Internal Server Error").
-  const text = await r.text();
-  try {
-    return JSON.parse(text).detail || text;
-  } catch {
-    return text || r.statusText;
-  }
-}
-async function jget(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(await errorMessage(r));
-  return r.json();
-}
-async function jpost(url, body) {
-  const r = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!r.ok) throw new Error(await errorMessage(r));
-  return r.json();
-}
-
-function fmtNum(n) {
-  return n == null ? "–" : Number(n).toLocaleString();
-}
-function ovCard(value, label, help) {
-  const attrs = help ? ` class="ov-card has-tip" data-tip="${escAttr(help)}"` : ` class="ov-card"`;
-  return `<div${attrs}><div class="ov-val">${esc(value)}</div><div class="ov-lab">${esc(label)}</div></div>`;
-}
-
-const STATE_HELP = {
-  active: "Connection with recent activity (command within the last 60s).",
-  idle: "No command for 60s or more. Many long-idle clients with timeout=0 can leak connections.",
-  blocked: "Waiting inside a blocking command (BLPOP/BRPOP/XREAD/WAIT).",
-  closing: "Marked to be closed after its reply is written.",
-  slow_consumer: "Large output buffer — the client isn't reading replies fast enough.",
-  pubsub: "Pub/Sub subscriber connection.",
-  monitor: "Client running in MONITOR mode (streams every command; heavy).",
-  replica_link: "Replication link to a replica or master, not an application client.",
+const store = {
+  get(k) { try { return localStorage.getItem("rd." + k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem("rd." + k, v); } catch { /* private mode */ } },
 };
 
-function renderOverview(ov) {
-  const box = document.getElementById("overview");
-  if (!ov) {
-    box.innerHTML = "";
+function toast(msg, kind = "") {
+  const el = document.createElement("div");
+  el.className = "toast " + kind;
+  el.textContent = msg;
+  $("#toasts").append(el);
+  setTimeout(() => el.remove(), kind === "bad" ? 9000 : 4000);
+}
+// Runs an action and shows its failure, so no click ever fails silently.
+async function attempt(fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    toast(err.message || String(err), "bad");
+  }
+}
+
+async function request(url, options) {
+  const r = await fetch(url, options);
+  if (r.ok) return r;
+  const text = await r.text();
+  let detail = text || r.statusText;
+  try {
+    const d = JSON.parse(text).detail;
+    detail = Array.isArray(d) ? d.map((e) => e.msg).join("; ") : d || detail;
+  } catch { /* not JSON */ }
+  throw new Error(detail);
+}
+const jget = async (url) => (await request(url)).json();
+const jpost = async (url, body) =>
+  (await request(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+const jdelete = (url) => request(url, { method: "DELETE" });
+
+async function copyText(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    return toast("The browser blocked clipboard access", "bad");
+  }
+  const prev = btn.textContent;
+  if (prev === "✓") return;
+  btn.textContent = "✓";
+  setTimeout(() => (btn.textContent = prev), 900);
+}
+
+async function exportPdf(id) {
+  const blob = await (await request(`/api/export/${id}.pdf`)).blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `redis-doctor-${id}.pdf`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+function dataTable(cols, rows, empty) {
+  if (!rows.length) return `<div class="empty">${empty}</div>`;
+  const cls = (i) => (cols[i].startsWith("#") ? ' class="n"' : cols[i] ? "" : ' class="act"');
+  const head = cols.map((c, i) => `<th${cls(i)}>${esc(c.replace(/^#/, ""))}</th>`).join("");
+  const body = rows.map((r) => `<tr class="${r.cls || ""}">${r.cells.map((c, i) => `<td${cls(i)}>${c}</td>`).join("")}</tr>`).join("");
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+// --- Theme and navigation --------------------------------------------------
+
+const THEMES = { auto: ["auto", "follows the system"], light: ["sun", "light"], dark: ["moon", "dark"] };
+function setTheme(t) {
+  if (!THEMES[t]) t = "dark";
+  store.set("look", t);
+  document.documentElement.style.colorScheme = t === "auto" ? "light dark" : t;
+  const b = $("#theme");
+  b.innerHTML = svg(ICON[THEMES[t][0]]);
+  b.title = `Theme: ${THEMES[t][1]} (click to change)`;
+  b.setAttribute("aria-label", b.title);
+  b.dataset.theme = t;
+}
+$("#theme").onclick = () => {
+  const k = Object.keys(THEMES);
+  setTheme(k[(k.indexOf($("#theme").dataset.theme) + 1) % k.length]);
+};
+
+const LOADERS = {
+  history: () => loadHistory(),
+  diff: () => loadDiffChoices(),
+  suppressions: () => loadSuppressions(),
+  schedules: () => loadSchedules(),
+  fleet: () => loadFleet(),
+};
+function showView(name) {
+  if (!document.querySelector(`#nav [data-view="${CSS.escape(name)}"]`)) name = "dashboard";
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === name));
+  document.querySelectorAll("#nav button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.view === name);
+    b.toggleAttribute("aria-current", b.dataset.view === name);
+  });
+  if (location.hash.slice(1) !== name) history.pushState(null, "", "#" + name);
+  scrollTo(0, 0);
+  if (LOADERS[name]) attempt(LOADERS[name]);
+}
+document.querySelectorAll("#nav button").forEach((b) => {
+  b.insertAdjacentHTML("afterbegin", svg(ICON[b.dataset.icon]));
+  b.onclick = () => showView(b.dataset.view);
+});
+addEventListener("popstate", () => showView(location.hash.slice(1) || "dashboard"));
+
+let pointer = null;
+addEventListener("pointermove", (e) => {
+  if (!pointer)
+    requestAnimationFrame(() => {
+      document.documentElement.style.setProperty("--mx", pointer[0] + "px");
+      document.documentElement.style.setProperty("--my", pointer[1] + "px");
+      pointer = null;
+    });
+  pointer = [e.clientX, e.clientY];
+}, { passive: true });
+
+// --- Health ----------------------------------------------------------------
+
+const STATES = {
+  active: ["--s1", "Had a command within the last 60 seconds."],
+  idle: ["--muted", "No command for 60 seconds or more. Many long-idle clients with timeout=0 can leak connections."],
+  blocked: ["--s2", "Waiting inside a blocking command (BLPOP, BRPOP, XREAD, WAIT)."],
+  closing: ["--s4", "Will be closed after its reply is written."],
+  slow_consumer: ["--s8", "Large output buffer: the client is not reading replies fast enough."],
+  pubsub: ["--s7", "Pub/Sub subscriber."],
+  monitor: ["--s5", "Running MONITOR, which streams every command and is heavy."],
+  replica_link: ["--s3", "Replication link, not an application client."],
+};
+const SEVERITIES = ["critical", "warning", "info"];
+const SEV_BADGE = { critical: "b-danger", warning: "b-warn", info: "b-info" };
+let current = null; // { report, id }
+let sevFilter = "all";
+
+function tile(label, value, detail, tone = "") {
+  return `<div class="ov"><div class="k">${esc(label)}</div><div class="v"><em class="${tone}">${esc(value)}</em></div><div class="d">${esc(detail)}</div></div>`;
+}
+const compact = (n) =>
+  n == null ? "–" : n < 10000 ? fmtNum(n) : Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+
+function renderOverview(report) {
+  const ov = report.stats?.overview || {};
+  const { keys, clients: c, memory: m, server: s, streams, scripting } = ov;
+  const t = [tile("Health score", report.health_score, "out of 100", "t-" + scoreTone(report.health_score))];
+  if (m)
+    t.push(
+      m.pct != null
+        ? tile("Memory", m.pct + "%", `${humanBytes(m.used_bytes)} of ${humanBytes(m.max_bytes)}, ${m.policy}`, m.pct >= 90 ? "t-danger" : m.pct >= 80 ? "t-warn" : "")
+        : tile("Memory", humanBytes(m.used_bytes), "no maxmemory limit set")
+    );
+  if (keys) t.push(tile("Keys", compact(keys.total), keys.complete ? "all keys in this database" : `${fmtNum(keys.sampled)} sampled in this database`));
+  if (c) t.push(tile("Clients", compact(c.total), `${fmtNum(c.blocked)} blocked` + (c.maxclients ? `, limit ${fmtNum(c.maxclients)}` : "")));
+  if (s) {
+    t.push(tile("Commands per second", compact(s.ops_per_sec), "when the report ran"));
+    if (s.hit_rate != null) t.push(tile("Hit rate", s.hit_rate + "%", "lookups that found their key"));
+  }
+  if (streams?.count) t.push(tile("Streams", compact(streams.count), `${plural(streams.total_pending, "message")} pending`));
+  if (scripting && (scripting.cached_scripts || scripting.functions))
+    t.push(tile("Cached scripts", compact(scripting.cached_scripts), `${plural(scripting.functions, "function")} registered`));
+
+  let cards = "";
+  const states = Object.entries(c?.states || {}).sort((a, b) => b[1] - a[1]);
+  if (states.length) {
+    const label = (n) => esc(n.replace(/_/g, " "));
+    const color = (n) => `background:var(${STATES[n]?.[0] || "--muted"})`;
+    cards +=
+      `<div class="card"><div class="card-title">Client states</div><div class="statebar">` +
+      states.map(([n, v]) => `<i style="flex:${Number(v)};${color(n)}" title="${label(n)}: ${v}"></i>`).join("") +
+      `</div><div class="legend">` +
+      states.map(([n, v]) => `<span title="${esc(STATES[n]?.[1] || n)}"><i style="${color(n)}"></i>${label(n)} <b>${fmtNum(v)}</b></span>`).join("") +
+      `</div></div>`;
+  }
+  if (ov.databases?.length > 1)
+    cards +=
+      `<div class="table">` +
+      dataTable(["Database", "#Keys", "#With TTL", "#No TTL"], ov.databases.map((d) => ({ cells: [esc(d.db), fmtNum(d.keys), fmtNum(d.expires), d.no_ttl_pct + "%"] })), "") +
+      `</div>`;
+  $("#overview").innerHTML = `<div class="overview">${t.join("")}</div>` + (cards ? `<div class="pair">${cards}</div>` : "");
+}
+
+function renderHero() {
+  const hero = $("#hero");
+  if (!current) {
+    document.documentElement.dataset.tone = "ok";
+    $("#arc").style.strokeDasharray = "0 100";
+    hero.innerHTML =
+      `<div class="big disp long">Check your Redis</div>` +
+      `<p class="small">Enter a target above and press Analyze. Nothing is written to the server.</p>`;
     return;
   }
-  const cards = [];
-  if (ov.keys)
-    cards.push(
-      ovCard(
-        fmtNum(ov.keys.total) + (ov.keys.complete ? "" : "*"),
-        "Keys",
-        "Total keys in the DB (DBSIZE)." + (ov.keys.complete ? "" : " * = estimated from a sample, not a full scan.")
-      )
-    );
-  if (ov.streams)
-    cards.push(
-      ovCard(fmtNum(ov.streams.count), "Streams", "Stream keys found in the sample (and total pending across their groups).")
-    );
-  if (ov.scripting)
-    cards.push(
-      ovCard(
-        `${ov.scripting.cached_scripts} / ${ov.scripting.functions}`,
-        "Scripts / Functions",
-        "Cached Lua scripts (EVAL/EVALSHA) / registered Functions. Two separate subsystems."
-      )
-    );
-  const c = ov.clients;
-  if (c)
-    cards.push(
-      ovCard(
-        fmtNum(c.total) + (c.blocked ? ` · ${c.blocked} blk` : ""),
-        "Clients",
-        "Connected clients" + (c.maxclients ? ` of ${c.maxclients} maxclients` : "") + ". 'blk' = blocked on a blocking command."
-      )
-    );
-  const m = ov.memory;
-  if (m)
-    cards.push(
-      ovCard(
-        m.pct != null ? `${m.pct}%` : humanBytes(m.used_bytes),
-        "Memory used",
-        m.pct != null
-          ? `${humanBytes(m.used_bytes)} of the ${m.policy} maxmemory limit.`
-          : `${humanBytes(m.used_bytes)} used; no maxmemory limit set (${m.policy}).`
-      )
-    );
-  const s = ov.server;
-  if (s) {
-    if (s.hit_rate != null)
-      cards.push(
-        ovCard(
-          `${s.hit_rate}%`,
-          "Hit rate",
-          "keyspace_hits / (hits + misses) since start: how often key lookups find the key. Low values suggest cache misses, churn, or wrong TTLs."
-        )
-      );
-    cards.push(
-      ovCard(fmtNum(s.ops_per_sec), "Ops/sec", "Commands processed per second right now (instantaneous_ops_per_sec).")
-    );
-  }
-  let html = `<div class="ov-cards">${cards.join("")}</div>`;
-
-  if (c && c.states && Object.keys(c.states).length) {
-    const entries = Object.entries(c.states).sort((a, b) => b[1] - a[1]);
-    const total = entries.reduce((a, [, v]) => a + v, 0) || 1;
-    const segs = entries
-      .map(
-        ([n, v]) =>
-          `<span class="seg s-${n}" style="width:${(100 * v) / total}%" title="${esc(n.replace(/_/g, " "))}: ${v} — ${esc(STATE_HELP[n] || "")}"></span>`
-      )
-      .join("");
-    const legend = entries
-      .map(
-        ([n, v]) =>
-          `<span class="lg has-tip tip-up" data-tip="${escAttr(STATE_HELP[n] || n)}">` +
-          `<i class="dot s-${n}"></i>${esc(n.replace(/_/g, " "))} ${v}</span>`
-      )
-      .join("");
-    html +=
-      `<div class="ov-sub has-tip" data-tip="Redis's application-level view of each ` +
-      `connection (not kernel TCP states).">Client states</div>` +
-      `<div class="statebar">${segs}</div>` +
-      `<div class="legend-row">${legend}</div>`;
-  }
-
-  if (ov.databases && ov.databases.length > 1) {
-    const rows = ov.databases
-      .map(
-        (d) =>
-          `<tr><td>${esc(d.db)}</td><td>${fmtNum(d.keys)}</td>` +
-          `<td>${fmtNum(d.expires)}</td><td>${d.no_ttl_pct}%</td></tr>`
-      )
-      .join("");
-    html +=
-      `<div class="ov-sub has-tip" data-tip="Per-DB key counts from INFO keyspace. ` +
-      `Sampling/findings below cover only the connected DB.">Databases</div>` +
-      `<table class="kv db-table"><thead><tr><th>DB</th><th>Keys</th>` +
-      `<th>With TTL</th><th>No TTL</th></tr></thead><tbody>${rows}</tbody></table>`;
-  }
-  box.innerHTML = html;
+  const { report: r, id } = current;
+  const { critical, warning } = r.summary;
+  document.documentElement.dataset.tone = critical ? "danger" : warning ? "warn" : "ok";
+  $("#arc").style.strokeDasharray = `${r.health_score} 100`;
+  const title = critical ? `${critical} critical` : warning ? `${warning} warning${warning > 1 ? "s" : ""}` : "Healthy";
+  const srv = r.server || {};
+  hero.innerHTML =
+    `<div class="big disp">${title}</div>` +
+    `<p class="small"><span class="mono">${esc(r.target)}</span><br>Redis ${esc(srv.redis_version)}, ${esc(srv.role)}, checked ${fmtTime(r.generated_at)}</p>` +
+    (id != null
+      ? `<div class="hero-act"><a class="btn" href="/api/export/${Number(id)}.md" target="_blank" rel="noopener">Markdown</a><button class="btn" id="pdf">PDF</button></div>`
+      : "");
+  if (id != null) $("#pdf").onclick = () => attempt(() => exportPdf(id));
 }
 
-function renderDashboard(report, reportId) {
-  document.getElementById("dash-empty").hidden = true;
-  document.getElementById("dash-content").hidden = false;
-  document.getElementById("score").textContent = report.health_score;
-  document.getElementById("c-crit").textContent = report.summary.critical;
-  document.getElementById("c-warn").textContent = report.summary.warning;
-  document.getElementById("c-info").textContent = report.summary.info;
-
-  // Export links require a persisted report id.
-  const bar = document.getElementById("export-bar");
-  if (reportId != null) {
-    document.getElementById("exp-md").href = `/api/export/${reportId}.md`;
-    document.getElementById("exp-pdf").href = `/api/export/${reportId}.pdf`;
-    bar.hidden = false;
-  } else {
-    bar.hidden = true;
-  }
-
-  renderOverview(report.stats && report.stats.overview);
-
-  // Only chart categories that actually have findings (score < 100); a wall of
-  // 100s is noise. Hide the chart entirely when everything is healthy.
-  const cats = report.category_scores || {};
-  const problems = Object.entries(cats)
-    .filter(([, v]) => v < 100)
-    .sort((a, b) => a[1] - b[1]);
-  const wrap = document.getElementById("cat-wrap");
-  const ctx = document.getElementById("cat-chart");
-  if (catChart) catChart.destroy();
-  if (!problems.length) {
-    wrap.hidden = true;
-  } else {
-    wrap.hidden = false;
-    const color = (v) => (v < 50 ? "#d12b2b" : v < 80 ? "#c47f00" : "#6688cc");
-    catChart = new Chart(ctx, {
-      type: "bar",
-      data: {
-        labels: problems.map((p) => p[0]),
-        datasets: [
-          { label: "Category score", data: problems.map((p) => p[1]),
-            backgroundColor: problems.map((p) => color(p[1])) },
-        ],
-      },
-      options: {
-        indexAxis: "y",
-        scales: { x: { min: 0, max: 100 } },
-        plugins: { legend: { display: false } },
-      },
-    });
-  }
-
-  const order = { critical: 0, warning: 1, info: 2 };
-  const findings = [...report.findings].sort((a, b) => order[a.severity] - order[b.severity]);
-  const box = document.getElementById("findings");
-  box.innerHTML = "";
-  for (const f of findings) {
-    const div = document.createElement("div");
-    div.className = "finding " + f.severity;
-    const title = document.createElement("div");
-    title.textContent = f.title;
-    const id = document.createElement("div");
-    id.className = "id";
-    id.textContent = "[" + f.severity + "] " + f.id;
-    const mute = document.createElement("button");
-    mute.className = "mute-btn";
-    mute.textContent = "mute 24h";
-    mute.title = "Mute this finding for 24h (not scored)";
-    mute.addEventListener("click", async () => {
-      try {
-        await jpost("/api/suppressions", {
-          finding_id: f.id,
-          for_seconds: 86400,
-          affected: (f.affected || [])[0] || null,
-          target: report.target,
-          reason: "muted from dashboard",
-        });
-        div.remove();
-      } catch (err) {
-        alert("Could not mute: " + err.message);
-      }
-    });
-    id.appendChild(mute);
-    div.appendChild(id);
-    div.appendChild(title);
-    if ((f.suggested_fixes || []).length || (f.suggested_checks || []).length) {
-      const det = document.createElement("details");
-      const sum = document.createElement("summary");
-      sum.textContent = "details";
-      det.appendChild(sum);
-      const body = document.createElement("div");
-      body.textContent =
-        (f.explanation || "") +
-        "\nChecks: " + (f.suggested_checks || []).join(" | ") +
-        "\nFixes: " + (f.suggested_fixes || []).join("; ");
-      det.appendChild(body);
-      div.appendChild(det);
-    }
-    box.appendChild(div);
-  }
+function renderCategories(report) {
+  const bad = Object.entries(report.category_scores || {}).filter(([, v]) => v < 100).sort((a, b) => a[1] - b[1]);
+  $("#cat-wrap").hidden = !bad.length;
+  $("#cats").innerHTML = bad
+    .map(([n, v]) => `<div class="bar" title="${esc(n)}: ${v} out of 100"><span>${esc(n)}</span><div class="track"><i style="width:${Number(v)}%;--c:var(--${scoreTone(v)})"></i></div><b>${v}</b></div>`)
+    .join("");
 }
 
-document.getElementById("run-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const target = document.getElementById("target").value.trim();
-  const status = document.getElementById("run-status");
-  status.textContent = "Analyzing " + target + " ...";
-  try {
-    const report = await jpost("/api/analyze", { target, options: {} });
-    status.textContent = "Done.";
-    renderDashboard(report, report.id);
-    showView("dashboard");
-  } catch (err) {
-    status.textContent = "Error: " + err.message;
-  }
-});
+const plain = (v) => (v !== null && typeof v === "object" ? JSON.stringify(v) : String(v));
 
-// --- Trends ----------------------------------------------------------------
+function findingCard(f) {
+  const el = document.createElement("details");
+  el.className = "finding";
+  const evidence = Object.entries(f.evidence || {});
+  const block = (title, html) => (html ? `<div><h4>${title}</h4>${html}</div>` : "");
+  el.innerHTML =
+    `<summary><span class="badge ${SEV_BADGE[f.severity]}">${esc(f.severity)}</span>` +
+    `<span><span class="ttl">${esc(f.title)}</span><br><span class="fid">${esc(f.id)}</span></span>` +
+    `<button class="btn sm ghost" title="Hide this finding and leave it out of the score for 24 hours">Mute 24h</button></summary>` +
+    `<div class="fbody">` +
+    (f.explanation ? `<div class="wide">${esc(f.explanation)}</div>` : "") +
+    block("How to fix it", (f.suggested_fixes || []).length && `<ul>${f.suggested_fixes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`) +
+    block("Check it yourself", (f.suggested_checks || []).map((x) => `<div class="cmd"><code>${esc(x)}</code><button type="button">copy</button></div>`).join("")) +
+    block("Evidence", evidence.length && `<div class="kvs">${evidence.map(([k, v]) => `<span>${esc(k.replace(/_/g, " "))}</span><b>${esc(plain(v))}</b>`).join("")}</div>`) +
+    block("Affected", (f.affected || []).length && `<div class="chips">${f.affected.map((x) => `<span class="chip mono">${esc(x)}</span>`).join("")}</div>`) +
+    `</div>`;
+  el.querySelectorAll(".cmd").forEach((c) => {
+    c.querySelector("button").onclick = (e) => copyText(c.querySelector("code").textContent, e.target);
+  });
+  el.querySelector("summary button").onclick = (e) => {
+    e.preventDefault();
+    const { report } = current;
+    attempt(async () => {
+      await jpost("/api/suppressions", {
+        finding_id: f.id,
+        for_seconds: 86400,
+        affected: f.affected?.[0] ?? null,
+        target: report.target,
+        reason: "muted from the dashboard",
+      });
+      report.findings = report.findings.filter((x) => x !== f);
+      report.summary[f.severity]--;
+      if (current?.report === report) renderFindings();
+      toast("Muted for 24 hours. The score updates on the next run.");
+    });
+  };
+  return el;
+}
 
-let trendChart = null;
-let trendData = [];
-const TREND_LABEL = {
-  health_score: "Health score",
-  memory_bytes: "Memory used",
-  keys: "Keys",
-  idle_clients: "Idle clients (>1h)",
-  stream_length: "Stream length",
+function renderFindings() {
+  const { report } = current;
+  const count = (s) => report.findings.filter((f) => f.severity === s).length;
+  $("#sev").innerHTML = ["all", ...SEVERITIES]
+    .map((s) => `<button data-sev="${s}" class="${s === sevFilter ? "on" : ""}">${s} ${s === "all" ? report.findings.length : count(s)}</button>`)
+    .join("");
+  const shown = report.findings
+    .filter((f) => sevFilter === "all" || f.severity === sevFilter)
+    .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
+  const box = $("#findings");
+  box.replaceChildren(...shown.map(findingCard));
+  if (!shown.length) box.innerHTML = `<div class="card empty">${report.findings.length ? "None at this severity." : "Nothing to report."}</div>`;
+  const notes = [];
+  if (report.suppressed?.length) notes.push(`${report.suppressed.length} muted and not scored: ${report.suppressed.map((f) => f.id).join(", ")}.`);
+  for (const s of report.skipped || []) notes.push(`Skipped ${s.module}: ${s.reason}`);
+  $("#skipped").innerHTML = notes.map((n) => `<p class="note">${esc(n)}</p>`).join("");
+}
+$("#sev").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  sevFilter = b.dataset.sev;
+  renderFindings();
 };
+
+function renderDashboard(report, id) {
+  current = { report, id };
+  sevFilter = "all";
+  $("#dash-content").hidden = false;
+  renderHero();
+  renderOverview(report);
+  renderCategories(report);
+  renderFindings();
+}
+async function openReport(id) {
+  renderDashboard(await jget("/api/reports/" + id), id);
+  showView("dashboard");
+}
+
+function currentTarget() {
+  const t = $("#target").value.trim();
+  if (!t) {
+    $("#target").focus();
+    throw new Error("Enter a Redis target first");
+  }
+  return t;
+}
+$("#target").onchange = () => {
+  const t = $("#target").value.trim();
+  if (!t.includes("@")) store.set("target", t); // never keep credentials in the browser
+};
+$("#run-form").onsubmit = (e) => {
+  e.preventDefault();
+  const btn = $("#run-btn");
+  attempt(async () => {
+    const target = currentTarget();
+    btn.disabled = true;
+    btn.textContent = "Analyzing…";
+    document.body.classList.add("busy");
+    try {
+      const report = await jpost("/api/analyze", { target, options: {} });
+      renderDashboard(report, report.id);
+      showView("dashboard");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Analyze";
+      document.body.classList.remove("busy");
+    }
+  });
+};
+
+// --- History ---------------------------------------------------------------
+
+const METRICS = {
+  health_score: ["Health score", (v) => String(Math.round(v))],
+  memory_bytes: ["Memory", (v) => humanBytes(Math.round(v))],
+  keys: ["Keys", compact],
+  idle_clients: ["Idle clients", compact],
+  stream_length: ["Stream entries", compact],
+};
+let trendData = [];
+let trendMetric = "health_score";
 
 async function loadTrends() {
-  const wrap = document.getElementById("trends");
   trendData = await jget("/api/trends");
   const targets = [...new Set(trendData.map((p) => p.target))];
-  if (trendData.length < 2 || !targets.length) {
-    wrap.hidden = true;
-    return;
-  }
-  wrap.hidden = false;
-  const sel = document.getElementById("trend-target");
-  const prev = sel.value;
-  sel.innerHTML = targets.map((t) => `<option value="${escAttr(t)}">${esc(t)}</option>`).join("");
-  if (targets.includes(prev)) sel.value = prev;
+  $("#trends").hidden = trendData.length < 2;
+  if (trendData.length < 2) return;
+  const sel = $("#trend-target");
+  const prev = targets.includes(sel.value) ? sel.value : trendData.at(-1).target;
+  sel.innerHTML = targets.map((t) => `<option>${esc(t)}</option>`).join("");
+  sel.value = prev;
   drawTrend();
 }
 
 function drawTrend() {
-  const target = document.getElementById("trend-target").value;
-  const metric = document.getElementById("trend-metric").value;
-  const points = trendData
-    .filter((p) => p.target === target)
-    .filter((p) => p[metric] != null);
-  const ctx = document.getElementById("trend-chart");
-  if (trendChart) trendChart.destroy();
-  const isBytes = metric === "memory_bytes";
-  trendChart = new Chart(ctx, {
-    type: "line",
-    data: {
-      labels: points.map((p) => esc(p.generated_at).replace("T", " ").slice(0, 16)),
-      datasets: [
-        {
-          label: TREND_LABEL[metric],
-          data: points.map((p) => p[metric]),
-          borderColor: "#6688cc",
-          backgroundColor: "rgba(102,136,204,0.15)",
-          fill: true,
-          tension: 0.2,
-          pointRadius: 2,
-        },
-      ],
-    },
-    options: {
-      plugins: { legend: { display: false } },
-      scales: {
-        y: {
-          beginAtZero: metric !== "health_score",
-          ticks: isBytes ? { callback: (v) => humanBytes(v) } : {},
-        },
-      },
-    },
-  });
-}
-
-document.getElementById("trend-target").addEventListener("change", drawTrend);
-document.getElementById("trend-metric").addEventListener("change", drawTrend);
-
-async function loadHistory() {
-  loadTrends().catch(() => {});
-  const tbody = document.querySelector("#history-table tbody");
-  tbody.innerHTML = "";
-  const rows = await jget("/api/reports");
-  for (const r of rows) {
-    const tr = document.createElement("tr");
-    tr.innerHTML =
-      `<td>${r.id}</td><td>${esc(r.generated_at)}</td><td>${esc(r.target)}</td>` +
-      `<td>${r.health_score}</td><td>${r.critical}</td>` +
-      `<td><button data-id="${r.id}">Open</button> ` +
-      `<a href="/api/export/${r.id}.md" target="_blank" rel="noopener">MD</a> ` +
-      `<a href="/api/export/${r.id}.pdf" target="_blank" rel="noopener">PDF</a></td>`;
-    tr.querySelector("button").addEventListener("click", async () => {
-      const report = await jget("/api/reports/" + r.id);
-      renderDashboard(report, r.id);
-      showView("dashboard");
-    });
-    tbody.appendChild(tr);
-  }
-}
-document.getElementById("refresh-history").addEventListener("click", loadHistory);
-
-document.getElementById("diff-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const before = document.getElementById("diff-before").value;
-  const after = document.getElementById("diff-after").value;
-  const out = document.getElementById("diff-output");
-  try {
-    const d = await jget(`/api/diff?before=${before}&after=${after}`);
-    out.textContent = JSON.stringify(d, null, 2);
-  } catch (err) {
-    out.textContent = "Error: " + err.message;
-  }
-});
-
-async function loadSchedules() {
-  const tbody = document.querySelector("#schedule-table tbody");
-  tbody.innerHTML = "";
-  const rows = await jget("/api/schedule");
-  for (const s of rows) {
-    const tr = document.createElement("tr");
-    tr.innerHTML =
-      `<td>${s.id}</td><td>${s.target}</td><td>${s.cron}</td><td>${s.notify}</td>` +
-      `<td><button data-id="${s.id}">Delete</button></td>`;
-    tr.querySelector("button").addEventListener("click", async () => {
-      await fetch("/api/schedule/" + s.id, { method: "DELETE" });
-      loadSchedules();
-    });
-    tbody.appendChild(tr);
-  }
-}
-document.getElementById("schedule-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  await jpost("/api/schedule", {
-    target: document.getElementById("sched-target").value.trim(),
-    cron: document.getElementById("sched-cron").value.trim(),
-    notify: document.getElementById("sched-notify").checked,
-  });
-  loadSchedules();
-});
-
-async function loadSuppressions() {
-  const tbody = document.querySelector("#suppress-table tbody");
-  tbody.innerHTML = "";
-  const rows = await jget("/api/suppressions");
-  for (const s of rows) {
-    const scope = [s.affected && `affected=${s.affected}`, s.target && `target=${s.target}`]
-      .filter(Boolean)
-      .join(" ");
-    const until = s.until.replace("T", " ").slice(0, 16);
-    const tr = document.createElement("tr");
-    if (!s.active) tr.style.opacity = "0.5";
-    tr.innerHTML =
-      `<td>${s.id}</td><td><code>${esc(s.finding_id)}</code></td>` +
-      `<td>${esc(scope)}</td><td>${esc(until)}${s.active ? "" : " (expired)"}</td>` +
-      `<td>${esc(s.reason || "")}</td>` +
-      `<td><button data-id="${s.id}">remove</button></td>`;
-    tr.querySelector("button").addEventListener("click", async () => {
-      await fetch("/api/suppressions/" + s.id, { method: "DELETE" });
-      loadSuppressions();
-    });
-    tbody.appendChild(tr);
-  }
-}
-document.getElementById("suppress-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const hours = parseInt(document.getElementById("sup-hours").value, 10) || 24;
-  try {
-    await jpost("/api/suppressions", {
-      finding_id: document.getElementById("sup-id").value.trim(),
-      affected: document.getElementById("sup-affected").value.trim() || null,
-      target: document.getElementById("sup-target").value.trim() || null,
-      for_seconds: hours * 3600,
-      reason: document.getElementById("sup-reason").value.trim(),
-    });
-    document.getElementById("sup-id").value = "";
-    loadSuppressions();
-  } catch (err) {
-    alert("Could not add: " + err.message);
-  }
-});
-
-async function loadFleet() {
-  const box = document.getElementById("fleet-cards");
-  box.innerHTML = "";
-  const fleet = await jget("/api/fleet");
-  if (!fleet.length) {
-    box.innerHTML =
-      "<p>No fleet configured. Start the server with " +
-      "<code>redis-doctor serve --fleet fleet.yml</code>.</p>";
+  $("#trend-metric").innerHTML = Object.entries(METRICS)
+    .map(([k, [label]]) => `<button data-metric="${k}" class="${k === trendMetric ? "on" : ""}">${label}</button>`)
+    .join("");
+  const box = $("#trend-chart");
+  const [label, fmt] = METRICS[trendMetric];
+  const pts = trendData.filter((p) => p.target === $("#trend-target").value && p[trendMetric] != null);
+  if (pts.length < 2) {
+    box.innerHTML = `<div class="empty">Two or more reports of this target are needed to draw a line.</div>`;
     return;
   }
-  for (const item of fleet) {
-    const div = document.createElement("div");
-    div.className = "card";
-    const score = item.score ?? "–";
-    div.innerHTML = `<div class="big">${score}</div><div>${item.name || item.target}</div>`;
-    if (item.report_id != null) {
-      div.style.cursor = "pointer";
-      div.title = "Open latest report";
-      div.addEventListener("click", async () => {
-        const report = await jget("/api/reports/" + item.report_id);
-        renderDashboard(report, item.report_id);
-        showView("dashboard");
-      });
-    }
-    box.appendChild(div);
-  }
+  const W = box.clientWidth || 800, H = 240, L = 62, R = 16, T = 18, B = 28;
+  const vals = pts.map((p) => p[trendMetric]);
+  const max = trendMetric === "health_score" ? 100 : Math.max(...vals) * 1.1 || 1;
+  const times = pts.map((p) => Date.parse(p.generated_at));
+  const span = times.at(-1) - times[0] || 1;
+  const x = (i) => L + ((times[i] - times[0]) / span) * (W - L - R);
+  const y = (v) => H - B - (v / max) * (H - T - B);
+  const line = pts.map((_, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(vals[i]).toFixed(1)}`).join("");
+  const grid = [0, 0.5, 1]
+    .map((f) => `<line x1="${L}" x2="${W - R}" y1="${y(max * f)}" y2="${y(max * f)}" stroke="var(--line)"/><text x="${L - 10}" y="${y(max * f) + 4}" text-anchor="end">${fmt(max * f)}</text>`)
+    .join("");
+  box.innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label} over ${pts.length} reports">${grid}` +
+    `<path d="${line}L${x(pts.length - 1)},${y(0)}L${x(0)},${y(0)}Z" fill="var(--accent)" opacity=".1"/>` +
+    `<path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>` +
+    `<g class="cross" hidden><line y1="${T}" y2="${H - B}" stroke="var(--muted)"/><circle r="5" fill="var(--accent)" stroke="var(--solid)" stroke-width="2"/></g>` +
+    `<text x="${L}" y="${H - 6}">${fmtTime(pts[0].generated_at)}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">${fmtTime(pts.at(-1).generated_at)}</text></svg><div class="tip" hidden></div>`;
+  const cross = box.querySelector(".cross");
+  const tip = box.querySelector(".tip");
+  box.onpointermove = (e) => {
+    const px = e.clientX - box.getBoundingClientRect().left;
+    let i = 0;
+    pts.forEach((_, j) => { if (Math.abs(x(j) - px) < Math.abs(x(i) - px)) i = j; });
+    cross.removeAttribute("hidden");
+    cross.firstChild.setAttribute("x1", x(i));
+    cross.firstChild.setAttribute("x2", x(i));
+    cross.lastChild.setAttribute("cx", x(i));
+    cross.lastChild.setAttribute("cy", y(vals[i]));
+    tip.hidden = false;
+    tip.innerHTML = `<b>${fmt(vals[i])}</b>${fmtTime(pts[i].generated_at)}`;
+    tip.style.left = Math.min(Math.max(x(i), 90), W - 90) + "px";
+    tip.style.top = Math.max(y(vals[i]), 62) + "px";
+  };
+  box.onpointerleave = () => {
+    cross.setAttribute("hidden", "");
+    tip.hidden = true;
+  };
 }
+$("#trend-target").onchange = drawTrend;
+$("#trend-metric").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  trendMetric = b.dataset.metric;
+  drawTrend();
+};
+addEventListener("resize", () => {
+  if ($("#history").classList.contains("active") && !$("#trends").hidden) drawTrend();
+});
+
+async function loadHistory() {
+  const [rows] = await Promise.all([jget("/api/reports"), loadTrends()]);
+  $("#history-table").innerHTML = dataTable(
+    ["When", "Target", "#Score", "#Critical", "#Warnings", ""],
+    rows.map((r) => ({
+      cells: [
+        fmtTime(r.generated_at),
+        `<span class="mono">${esc(r.target)}</span>`,
+        `<b class="t-${scoreTone(r.health_score)}">${r.health_score}</b>`,
+        r.critical,
+        r.warning,
+        `<button class="btn sm" data-open="${r.id}">Open</button> <a class="btn sm ghost" href="/api/export/${r.id}.md" target="_blank" rel="noopener">MD</a><button class="btn sm ghost" data-pdf="${r.id}">PDF</button>`,
+      ],
+    })),
+    "No reports yet. Every analysis you run here is kept."
+  );
+}
+$("#history-table").onclick = (e) => {
+  const { open, pdf } = e.target.dataset;
+  if (open) attempt(() => openReport(open));
+  if (pdf) attempt(() => exportPdf(pdf));
+};
+$("#refresh-history").onclick = () => attempt(loadHistory);
+
+// --- Diff ------------------------------------------------------------------
+
+async function loadDiffChoices() {
+  const rows = await jget("/api/reports");
+  const options = rows.map((r) => `<option value="${r.id}">#${r.id}  ${fmtTime(r.generated_at)}  ${esc(r.target)}  score ${r.health_score}</option>`).join("");
+  const before = $("#diff-before"), after = $("#diff-after");
+  const kept = [before.value, after.value];
+  before.innerHTML = after.innerHTML = options;
+  const has = (v) => rows.some((r) => String(r.id) === v);
+  after.value = has(kept[1]) ? kept[1] : String(rows[0]?.id ?? "");
+  const older = rows.slice(1).find((r) => r.target === rows[0].target) || rows[1] || rows[0];
+  before.value = has(kept[0]) ? kept[0] : String(older?.id ?? "");
+  if (rows.length < 2) $("#diff-output").innerHTML = `<div class="card empty">Two reports are needed. Run another analysis first.</div>`;
+}
+
+function renderDiff(d) {
+  const m = d.metric_deltas || {};
+  const change = (label, x, fmt) => tile(label, fmt(x.after), x.delta ? `${x.delta > 0 ? "up" : "down"} ${fmt(Math.abs(x.delta))} from ${fmt(x.before)}` : "no change");
+  const list = (title, items, badge) =>
+    `<h2>${title} <span class="hint">${items.length}</span></h2>` +
+    (items.length
+      ? `<div class="table">${dataTable(["Severity", "Finding", "Affected"], items.map((f) => ({ cells: [`<span class="badge ${badge || SEV_BADGE[f.severity]}">${esc(f.severity)}</span>`, `${esc(f.title)}<br><span class="fid muted mono">${esc(f.id)}</span>`, `<span class="mono">${esc(f.affected)}</span>`] })), "")}</div>`
+      : `<div class="card empty">None.</div>`);
+  const counts = [
+    ...Object.entries(d.category_deltas || {}).map(([k, v]) => [k, "category score", v]),
+    ...Object.entries(m.stream_length_changes || {}).map(([k, v]) => [k, "stream entries", v]),
+    ...Object.entries(m.prefix_count_changes || {}).map(([k, v]) => [k, "keys with prefix", v]),
+  ];
+  return (
+    `<div class="overview">` +
+    tile("Health score", d.score_after, d.score_delta ? `${signed(d.score_delta)} from ${d.score_before}` : "no change", d.score_delta < 0 ? "t-danger" : d.score_delta > 0 ? "t-ok" : "") +
+    (m.used_memory_bytes ? change("Memory", m.used_memory_bytes, humanBytes) : "") +
+    (m.total_keys ? change("Keys", m.total_keys, compact) : "") +
+    (m.idle_clients ? change("Idle clients", m.idle_clients, compact) : "") +
+    `</div>` +
+    list("New", d.added) +
+    list("Resolved", d.removed, "b-ok") +
+    (counts.length
+      ? `<h2>Other changes</h2><div class="table">${dataTable(["Name", "What", "#Change"], counts.map(([k, w, v]) => ({ cells: [`<span class="mono">${esc(k)}</span>`, w, signed(v)] })), "")}</div>`
+      : "") +
+    `<p class="note">In both reports: ${plural(d.unchanged.length, "finding")}.</p>`
+  );
+}
+$("#diff-form").onsubmit = (e) => {
+  e.preventDefault();
+  const before = $("#diff-before").value, after = $("#diff-after").value;
+  attempt(async () => {
+    if (!before || !after) throw new Error("Pick two reports to compare");
+    $("#diff-output").innerHTML = renderDiff(await jget(`/api/diff?before=${before}&after=${after}`));
+  });
+};
+
+// --- Schedules, muted findings, fleet --------------------------------------
+
+async function loadSchedules() {
+  const rows = await jget("/api/schedule");
+  $("#schedule-table").innerHTML = dataTable(
+    ["Target", "Cron", "Next run", "Notify", ""],
+    rows.map((s) => ({
+      cells: [`<span class="mono">${esc(s.target)}</span>`, `<span class="mono">${esc(s.cron)}</span>`, fmtTime(s.next_run), s.notify ? "yes" : "no", `<button class="btn sm danger" data-id="${esc(s.id)}">Delete</button>`],
+    })),
+    "No schedules."
+  );
+}
+$("#schedule-table").onclick = (e) => {
+  const { id } = e.target.dataset;
+  if (id) attempt(async () => { await jdelete("/api/schedule/" + id); await loadSchedules(); });
+};
+$("#schedule-form").onsubmit = (e) => {
+  e.preventDefault();
+  attempt(async () => {
+    await jpost("/api/schedule", {
+      target: $("#sched-target").value.trim(),
+      cron: $("#sched-cron").value.trim(),
+      notify: $("#sched-notify").checked,
+    });
+    $("#sched-target").value = "";
+    await loadSchedules();
+  });
+};
+
+async function loadSuppressions() {
+  const rows = await jget("/api/suppressions");
+  $("#suppress-table").innerHTML = dataTable(
+    ["Finding", "Applies to", "Until", "Reason", ""],
+    rows.map((s) => ({
+      cls: s.active ? "" : "off",
+      cells: [
+        `<span class="mono">${esc(s.finding_id)}</span>`,
+        `<span class="mono">${esc([s.affected, s.target].filter(Boolean).join(" on ")) || "everything"}</span>`,
+        fmtTime(s.until) + (s.active ? "" : " (expired)"),
+        esc(s.reason),
+        `<button class="btn sm" data-id="${s.id}">${s.active ? "Unmute" : "Remove"}</button>`,
+      ],
+    })),
+    "Nothing is muted."
+  );
+}
+$("#suppress-table").onclick = (e) => {
+  const { id } = e.target.dataset;
+  if (id) attempt(async () => { await jdelete("/api/suppressions/" + id); await loadSuppressions(); });
+};
+$("#suppress-form").onsubmit = (e) => {
+  e.preventDefault();
+  attempt(async () => {
+    await jpost("/api/suppressions", {
+      finding_id: $("#sup-id").value.trim(),
+      affected: $("#sup-affected").value.trim() || null,
+      target: $("#sup-target").value.trim() || null,
+      for_seconds: (parseInt($("#sup-hours").value, 10) || 24) * 3600,
+      reason: $("#sup-reason").value.trim(),
+    });
+    $("#sup-id").value = "";
+    await loadSuppressions();
+  });
+};
+
+async function loadFleet() {
+  const fleet = await jget("/api/fleet");
+  const box = $("#fleet-cards");
+  if (!fleet.length) {
+    box.innerHTML = `<div class="card empty">No fleet configured. Start the server with <code>redis-doctor serve --fleet fleet.yml</code></div>`;
+    return;
+  }
+  box.innerHTML = fleet
+    .map(
+      (f) =>
+        `<button class="card fleet" data-id="${f.report_id ?? ""}" ${f.report_id == null ? "disabled" : ""}><span class="card-title">${esc(f.name)}</span>` +
+        `<span class="score ${f.score == null ? "" : "t-" + scoreTone(f.score)}">${f.score ?? "–"}</span>` +
+        `<span class="muted mono">${esc(f.target)}</span><span class="hint">${f.report_id == null ? "Not analyzed yet" : "Open the latest report"}</span></button>`
+    )
+    .join("");
+}
+$("#fleet-cards").onclick = (e) => {
+  const id = e.target.closest(".fleet")?.dataset.id;
+  if (id) attempt(() => openReport(id));
+};
 
 // --- Explore ---------------------------------------------------------------
 
-let exploreCursor = 0;
-
-function exploreUnlocked() {
-  return document.getElementById("exp-unlock").checked;
-}
-
+// The scan being paged through. "Load more" must reuse it, a cursor means nothing
+// for another target, db or pattern.
+let scan = null;
+let detailSeq = 0;
+const exploreUnlocked = () => $("#exp-unlock").checked;
 function exploreDb() {
-  const v = document.getElementById("exp-db").value.trim();
+  const v = $("#exp-db").value.trim();
   return v === "" ? null : parseInt(v, 10);
 }
 
-document.getElementById("exp-unlock").addEventListener("change", () => {
-  const label = document.getElementById("exp-lock-label");
-  if (exploreUnlocked()) {
-    label.textContent = "🔓 full reads UNLOCKED";
-    label.style.color = "#d12b2b";
-  } else {
-    label.textContent = "🔒 full reads locked";
-    label.style.color = "";
-  }
-});
-
-function typeBadge(t) {
-  return `<span class="badge">${esc(t)}</span>`;
-}
-
 async function exploreScan(reset) {
-  const target = document.getElementById("exp-target").value.trim();
-  const match = document.getElementById("exp-match").value.trim() || null;
-  const status = document.getElementById("explore-status");
-  const list = document.getElementById("explore-keys");
+  const list = $("#explore-keys");
+  const status = $("#explore-status");
+  const more = $("#explore-more");
   if (reset) {
-    exploreCursor = 0;
+    scan = { target: currentTarget(), match: $("#exp-match").value.trim() || null, db: exploreDb(), cursor: 0, seen: new Set() };
+    detailSeq++;
     list.innerHTML = "";
-    document.getElementById("explore-detail").innerHTML = "";
+    $("#explore-detail").innerHTML = `<p class="muted">Pick a key to see what is in it.</p>`;
   }
+  const mine = scan;
+  more.disabled = true;
   status.textContent = "Scanning…";
   try {
-    const page = await jpost("/api/explore/scan", {
-      target,
-      match,
-      cursor: exploreCursor,
-      count: 500,
-      db: exploreDb(),
-    });
-    exploreCursor = page.cursor;
+    const page = await jpost("/api/explore/scan", { target: mine.target, match: mine.match, cursor: mine.cursor, count: 500, db: mine.db });
+    if (mine !== scan) return;
+    mine.cursor = page.cursor;
     for (const k of page.keys) {
-      const row = document.createElement("div");
+      if (mine.seen.has(k.key)) continue; // SCAN may repeat keys
+      mine.seen.add(k.key);
+      const row = document.createElement("button");
+      row.type = "button";
       row.className = "key-row";
-      const size = k.size != null ? ` · ${k.size}` : "";
-      row.innerHTML =
-        `${typeBadge(k.type)} <span class="kname">${esc(k.key)}</span>` +
-        `<span class="kmeta">${ttlText(k.ttl)} · ${humanBytes(k.memory)}${size}</span>`;
-      row.addEventListener("click", () => {
-        list.querySelectorAll(".key-row.sel").forEach((el) => el.classList.remove("sel"));
+      const size = k.size != null ? `, ${plural(k.size, k.type === "string" ? "byte" : "item")}` : "";
+      row.innerHTML = `<span class="badge">${esc(k.type)}</span><span class="kname">${esc(k.key)}</span><span class="kmeta">${humanBytes(k.memory)}${size}<br>${ttlText(k.ttl)}</span>`;
+      row.onclick = () => {
+        list.querySelector(".sel")?.classList.remove("sel");
         row.classList.add("sel");
-        exploreOpen(target, k.key);
-      });
-      list.appendChild(row);
+        exploreDetail("/api/explore/key", { target: mine.target, key: k.key, db: mine.db }, renderKeyDetail);
+      };
+      list.append(row);
     }
-    status.textContent = `${list.childElementCount} keys${page.complete ? " (end)" : ""}`;
-    document.getElementById("explore-more").hidden = page.complete;
+    status.textContent = `${plural(mine.seen.size, "key")}${page.complete ? ", that is all of them" : " so far"}`;
+    more.hidden = page.complete;
   } catch (err) {
-    status.textContent = "Error: " + err.message;
+    if (mine !== scan) return;
+    status.textContent = "";
+    throw err;
+  } finally {
+    if (mine === scan) more.disabled = false;
   }
 }
 
-async function exploreOpen(target, key) {
-  const pane = document.getElementById("explore-detail");
-  pane.innerHTML = "Loading…";
+async function exploreDetail(url, body, render) {
+  const pane = $("#explore-detail");
+  const seq = ++detailSeq;
+  pane.innerHTML = `<p class="muted">Loading…</p>`;
+  let html;
   try {
-    const d = await jpost("/api/explore/key", { target, key, full: exploreUnlocked(), db: exploreDb() });
-    pane.innerHTML = renderKeyDetail(d);
+    html = render(await jpost(url, { ...body, full: exploreUnlocked() }));
   } catch (err) {
-    pane.innerHTML = `<p class="muted">Error: ${esc(err.message)}</p>`;
+    html = `<p class="muted">${esc(err.message)}</p>`;
   }
+  if (seq === detailSeq) pane.innerHTML = html;
 }
-
-async function exploreFunctions() {
-  const target = document.getElementById("exp-target").value.trim();
-  const pane = document.getElementById("explore-detail");
-  pane.innerHTML = "Loading…";
-  try {
-    const d = await jpost("/api/explore/functions", { target, full: exploreUnlocked(), db: exploreDb() });
-    pane.innerHTML = renderFunctions(d);
-  } catch (err) {
-    pane.innerHTML = `<p class="muted">Error: ${esc(err.message)}</p>`;
-  }
-}
+$("#explore-form").onsubmit = (e) => {
+  e.preventDefault();
+  attempt(() => exploreScan(true));
+};
+$("#explore-more").onclick = () => attempt(() => exploreScan(false));
+$("#exp-unlock").onchange = () => $("#explore-keys .sel")?.click();
+$("#exp-functions").onclick = () =>
+  attempt(async () => {
+    const target = currentTarget();
+    $("#explore-keys .sel")?.classList.remove("sel");
+    await exploreDetail("/api/explore/functions", { target, db: exploreDb() }, renderFunctions);
+  });
 
 function renderFunctions(d) {
-  const parts = [`<h3>Scripts &amp; Functions</h3>`];
+  const parts = [`<div class="kd-key">Scripts &amp; functions</div>`];
 
   // Section 1: the legacy EVAL/EVALSHA script cache. This is a SEPARATE subsystem
   // from Functions below; the two counts are unrelated.
@@ -620,7 +720,7 @@ function renderFunctions(d) {
     `<p class="muted"><strong>${d.libraries.length}</strong> ${libWord}, ` +
       `<strong>${fnCount}</strong> function(s) registered ` +
       `(separate from the script cache above).` +
-      (d.full ? "" : " Unlock (🔓) and re-open to view source.") +
+      (d.full ? "" : " Turn on full values and open this again to see the source.") +
       `</p>`
   );
   for (const lib of d.libraries) {
@@ -655,7 +755,10 @@ function humanBytes(n) {
   return v.toFixed(1) + " " + u[i];
 }
 function ttlText(t) {
-  return t == null || t < 0 ? "no TTL" : `${t}s`;
+  if (t == null || t < 0) return "no TTL";
+  if (t < 120) return `${t}s`;
+  if (t < 7200) return `${Math.round(t / 60)}m`;
+  return t < 172800 ? `${Math.round(t / 3600)}h` : `${Math.round(t / 86400)}d`;
 }
 function chip(label, value) {
   return `<span class="chip"><span class="chip-k">${esc(label)}</span> ${esc(value)}</span>`;
@@ -674,7 +777,7 @@ function renderKeyDetail(d) {
   let note = `preview: ${d.preview_mode}`;
   if (d.truncated) {
     note += d.size != null ? ` · sample of ${d.size}` : " · sample";
-    if (d.preview_mode === "bounded") note += " — unlock for full value";
+    if (d.preview_mode === "bounded") note += ", turn on full values to see the rest";
   }
   return (
     `<div class="kd-head"><div class="kd-key">${esc(d.key)}</div>` +
@@ -690,7 +793,10 @@ function tryParseJson(s) {
   const t = s.trim();
   if (!(t.startsWith("{") || t.startsWith("["))) return undefined;
   try {
-    return JSON.parse(t);
+    // Keep integers that a double cannot hold exact, e.g. 64-bit ids.
+    return JSON.parse(t, (_k, val, ctx) =>
+      typeof val === "number" && !Number.isSafeInteger(val) && /^-?\d+$/.test(ctx?.source ?? "") ? BigInt(ctx.source) : val
+    );
   } catch {
     return undefined;
   }
@@ -706,7 +812,7 @@ function jsonRegister(v) {
 function jsonNode(v, depth) {
   if (v === null) return `<span class="j-null">null</span>`;
   const t = typeof v;
-  if (t === "number") return `<span class="j-num">${esc(v)}</span>`;
+  if (t === "number" || t === "bigint") return `<span class="j-num">${esc(v)}</span>`;
   if (t === "boolean") return `<span class="j-bool">${v}</span>`;
   if (t === "string") return `<span class="j-str">"${esc(v)}"</span>`;
   const open = depth < 1 ? " open" : "";
@@ -730,9 +836,9 @@ function jsonNode(v, depth) {
 function jsonBlock(parsed, raw, startDepth = 0) {
   const toolbar =
     `<div class="json-toolbar">` +
-    `<input class="json-filter" type="search" placeholder="filter keys/values…" />` +
-    `<button type="button" class="json-expand">expand all</button>` +
-    `<button type="button" class="json-collapse">collapse all</button>` +
+    `<input class="json-filter field" type="search" placeholder="filter keys/values…" />` +
+    `<button type="button" class="btn sm json-expand">expand all</button>` +
+    `<button type="button" class="btn sm json-collapse">collapse all</button>` +
     `</div>`;
   const tree = `<div class="jsonview">${jsonNode(parsed, startDepth)}</div>`;
   const rawd = `<details class="rawjson"><summary>raw</summary><pre class="strval">${esc(raw)}</pre></details>`;
@@ -810,30 +916,15 @@ function renderPreview(d) {
   return `<pre>${esc(JSON.stringify(p, null, 2))}</pre>`;
 }
 
-document.getElementById("explore-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  exploreScan(true);
-});
-document.getElementById("explore-more").addEventListener("click", () => exploreScan(false));
-document.getElementById("exp-functions").addEventListener("click", exploreFunctions);
-
 // JSON tree controls (delegated, since the detail pane is re-rendered each open).
 const exploreDetailEl = document.getElementById("explore-detail");
 
 function setOpen(scope, open) {
   (scope || exploreDetailEl).querySelectorAll("details.j-node").forEach((d) => (d.open = open));
 }
-async function copyJson(jid, btn) {
-  const v = jsonValues[jid];
-  const text = typeof v === "string" ? v : JSON.stringify(v, null, 2);
-  try {
-    await navigator.clipboard.writeText(text);
-    const prev = btn.textContent;
-    btn.textContent = "✓";
-    setTimeout(() => (btn.textContent = prev), 900);
-  } catch {
-    /* clipboard unavailable (non-secure context) */
-  }
+function copyJson(jid, btn) {
+  const big = (_k, v) => (typeof v === "bigint" ? (JSON.rawJSON ? JSON.rawJSON(String(v)) : String(v)) : v);
+  return copyText(JSON.stringify(jsonValues[jid], big, 2), btn);
 }
 function jsonFilter(view, q) {
   q = q.trim().toLowerCase();
@@ -844,7 +935,11 @@ function jsonFilter(view, q) {
   }
   view.querySelectorAll("details.j-node").forEach((d) => (d.open = true));
   lis.forEach((li) => {
-    li.style.display = li.textContent.toLowerCase().includes(q) ? "" : "none";
+    // Children of a matching key stay visible, otherwise the match looks empty.
+    let hit = li.textContent.toLowerCase().includes(q);
+    for (let up = li.parentElement.closest("li"); up && !hit; up = up.parentElement.closest("li"))
+      hit = !!up.querySelector(":scope > .j-key")?.textContent.toLowerCase().includes(q);
+    li.style.display = hit ? "" : "none";
   });
 }
 
@@ -869,4 +964,17 @@ exploreDetailEl.addEventListener("input", (e) => {
     const block = e.target.closest(".jsonblock");
     jsonFilter(block.querySelector(".jsonview"), e.target.value);
   }
+});
+
+setTheme(store.get("look") || "dark");
+$("#target").value = new URLSearchParams(location.search).get("target") || store.get("target") || "";
+renderHero();
+showView(location.hash.slice(1) || "dashboard");
+$("#explore-detail").innerHTML = `<p class="muted">Pick a key to see what is in it.</p>`;
+// Start on the last report instead of an empty page.
+attempt(async () => {
+  const [latest] = await jget("/api/reports");
+  if (!latest) return;
+  const report = await jget("/api/reports/" + latest.id);
+  if (!current) renderDashboard(report, latest.id);
 });

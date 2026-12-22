@@ -105,7 +105,10 @@ class ConfigAnalyzer(Analyzer):
                     )
                 )
 
-        if keepalive == 0 or keepalive > KEEPALIVE_HIGH_SECONDS:
+        # A setting the server does not report is unknown, not disabled.
+        if "tcp-keepalive" in values and (
+            keepalive == 0 or keepalive > KEEPALIVE_HIGH_SECONDS
+        ):
             findings.append(
                 Finding(
                     id="config.tcp_keepalive_bad",
@@ -125,7 +128,9 @@ class ConfigAnalyzer(Analyzer):
         # "no persistence enabled" is reported once, by the persistence module
         # (persistence.none_enabled), to avoid a duplicate finding.
 
-        if slowlog_threshold < 0 or slowlog_threshold >= SLOWLOG_ABSURD_US:
+        if "slowlog-log-slower-than" in values and (
+            slowlog_threshold < 0 or slowlog_threshold >= SLOWLOG_ABSURD_US
+        ):
             findings.append(
                 Finding(
                     id="config.slowlog_disabled",

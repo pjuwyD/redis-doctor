@@ -86,6 +86,7 @@ output:
 notify:
   slack_webhook_url: null
   email: null
+  webhook_url: null
 
 history:
   enabled: false

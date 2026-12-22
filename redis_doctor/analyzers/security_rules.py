@@ -20,7 +20,7 @@ def _default_user_nopass(acl_list) -> bool | None:
     for line in acl_list:
         parts = line.split()
         if len(parts) >= 2 and parts[0] == "user" and parts[1] == "default":
-            return "nopass" in parts
+            return "nopass" in parts and "off" not in parts
     return None
 
 
@@ -36,9 +36,10 @@ class SecurityAnalyzer(Analyzer):
         requirepass_set = data.get("requirepass_set", False)
         nopass = _default_user_nopass(data.get("acl_list"))
 
-        # No auth: no requirepass and the default user requires no password
-        # (or ACL info unavailable, in which case assume the legacy default).
-        no_auth = not requirepass_set and (nopass is None or nopass is True)
+        # No auth: no requirepass and the default user requires no password. With ACL
+        # info unavailable, assume the legacy default unless we logged in ourselves.
+        unknown_open = nopass is None and not data.get("connected_with_password")
+        no_auth = not requirepass_set and (nopass is True or unknown_open)
         if no_auth:
             findings.append(
                 Finding(

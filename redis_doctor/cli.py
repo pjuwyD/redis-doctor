@@ -9,7 +9,7 @@ from rich.console import Console
 
 from . import __version__
 from .config import ENV_PASSWORD, ENV_USERNAME, load_config
-from .connection import connect, parse_target
+from .connection import connect, parse_target, redact_url
 from .errors import ConfigError, ExitCode, RedisDoctorError
 from .logging import configure as configure_logging
 from .models.report import Report
@@ -141,6 +141,14 @@ def emit_report(report: Report, fmt: str, output: str | None) -> None:
         console.print(text, soft_wrap=True, markup=False, highlight=False)
 
 
+def _active_suppressions(cfg) -> list | None:
+    if not cfg.suppress.enabled:
+        return None
+    from .suppress import load_active
+
+    return load_active(cfg.suppress.path)
+
+
 def run_and_emit(
     *,
     conn: dict,
@@ -162,11 +170,7 @@ def run_and_emit(
     resolved_fmt = fmt or cfg.output.format
     resolved_fail_on = fail_on or cfg.output.fail_on
     target = _resolve_target(**conn)
-    suppressions = None
-    if cfg.suppress.enabled:
-        from .suppress import load_active
-
-        suppressions = load_active(cfg.suppress.path)
+    suppressions = _active_suppressions(cfg)
     safe = connect(target)
     try:
         report = run_pipeline(
@@ -185,7 +189,7 @@ def run_and_emit(
         from .history.store import HistoryStore
 
         HistoryStore(cfg.history.path).save(report)
-    if cfg.notify.slack_webhook_url or cfg.notify.email:
+    if cfg.notify.slack_webhook_url or cfg.notify.email or cfg.notify.webhook_url:
         from .notify import notify as send_notify
 
         send_notify(
@@ -272,20 +276,22 @@ def _run_fleet(fleet_path: str, config: str | None, fmt: str | None, output: str
     except (OSError, yaml.YAMLError) as e:
         raise ConfigError(f"could not read fleet file {fleet_path}: {e}") from e
 
+    suppressions = _active_suppressions(cfg)
     results = []  # (name, target_str, report-or-None, error-or-None)
     for entry in spec.get("targets", []):
         url = entry.get("url") if isinstance(entry, dict) else entry
-        name = entry.get("name", url) if isinstance(entry, dict) else url
+        shown = redact_url(str(url))
+        name = entry.get("name", shown) if isinstance(entry, dict) else shown
         try:
             target = parse_target(url)
             safe = connect(target)
             try:
-                report = run_pipeline(safe, cfg)
+                report = run_pipeline(safe, cfg, suppressions=suppressions)
             finally:
                 safe.close()
             results.append((name, target.redacted_url(), report, None))
         except RedisDoctorError as e:
-            results.append((name, url, None, str(e)))
+            results.append((name, shown, None, str(e)))
 
     resolved_fmt = fmt or "json"
     if resolved_fmt == "terminal":
@@ -419,7 +425,7 @@ def analyze_cluster(
         )
         safe = connect(target)
         try:
-            data = collect_cluster(safe, password)
+            data = collect_cluster(safe)
         finally:
             safe.close()
         if not data.enabled:
@@ -758,7 +764,7 @@ def tui(
         def run_analysis() -> Report:
             safe = connect(target)
             try:
-                return run_pipeline(safe, cfg)
+                return run_pipeline(safe, cfg, suppressions=_active_suppressions(cfg))
             finally:
                 safe.close()
 

@@ -1,8 +1,8 @@
 """Report diffing (Section 13.2).
 
-Findings are matched by (id, primary affected key). Also computes health-score
-and per-category deltas, plus key metric deltas (memory, keys, prefixes, streams,
-idle clients).
+Findings are matched by (id, primary affected key, stream group and consumer).
+Also computes health-score and per-category deltas, plus key metric deltas (memory,
+keys, prefixes, streams, idle clients).
 """
 
 from __future__ import annotations
@@ -32,8 +32,10 @@ class Diff(BaseModel):
     metric_deltas: dict[str, Any] = Field(default_factory=dict)
 
 
-def _key(f) -> tuple[str, str]:
-    return (f.id, f.affected[0] if f.affected else "")
+def _key(f) -> tuple[str, ...]:
+    # Stream findings share one affected key across groups and consumers.
+    scope = (str(f.evidence.get(k, "")) for k in ("group", "consumer"))
+    return (f.id, f.affected[0] if f.affected else "", *scope)
 
 
 def _ref(f) -> FindingRef:
@@ -136,7 +138,7 @@ def render_diff_text(diff: Diff) -> str:
     if idle.get("delta"):
         out.append(f"- idle clients {idle['before']} -> {idle['after']}")
     for name, d in (diff.metric_deltas.get("stream_length_changes") or {}).items():
-        out.append(f"- stream {name} grew by {d:+d} entries")
+        out.append(f"- stream {name} changed by {d:+d} entries")
     for prefix, d in (diff.metric_deltas.get("prefix_count_changes") or {}).items():
         out.append(f"- prefix {prefix}:* changed by {d:+d} keys")
     if diff.added:
