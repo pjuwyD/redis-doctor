@@ -52,7 +52,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: redis-doctor
-              image: redis-doctor:latest
+              image: pjuwy/redis-doctor:latest
               args: ["analyze", "redis://my-redis:6379", "--fail-on", "critical"]
 ```
 

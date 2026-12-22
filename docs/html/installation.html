@@ -77,10 +77,20 @@ pip install &#x27;redis-doctor[all]&#x27;       # both</code></pre>
 <pre><code class="language-bash">apt-get install -y libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-2.0-0 libcairo2</code></pre>
 <p>Markdown and JSON export have no such requirement.</p>
 <h2 id="docker">Docker<a class="anchor" href="#docker">#</a></h2>
-<p>A multi-stage <code>Dockerfile</code> ships with the project:</p>
-<pre><code class="language-bash">docker build -t redis-doctor .   # add --build-arg VERSION=x.y.z to set the version
-docker run --rm redis-doctor analyze redis://host.docker.internal:6379</code></pre>
-<p>The image runs as an unprivileged user and uses <code>redis-doctor</code> as its entry point. It contains the command line only, without the <code>tui</code> and <code>gui</code> extras.</p>
+<p>Every release is on <a href="https://hub.docker.com/r/pjuwy/redis-doctor">Docker Hub</a> for amd64 and arm64, as two images:</p>
+<div class="table-wrap"><table><thead><tr><th>Tags</th><th>Contains</th></tr></thead><tbody><tr><td><code>latest</code>, <code>1.1</code>, <code>1.1.1</code></td><td>command line</td></tr><tr><td><code>latest-gui</code>, <code>1.1-gui</code>, <code>1.1.1-gui</code></td><td>command line and web dashboard, with PDF export</td></tr></tbody></table></div>
+<pre><code class="language-bash">docker run --rm pjuwy/redis-doctor analyze redis://host.docker.internal:6379</code></pre>
+<p><code>host.docker.internal</code> is the machine Docker runs on. On Linux, also pass <code>--add-host host.docker.internal:host-gateway</code>. To use a config file, mount it:</p>
+<pre><code class="language-bash">docker run --rm -v &quot;$PWD/redis-doctor.yml:/config.yml:ro&quot; pjuwy/redis-doctor \
+  analyze redis://host.docker.internal:6379 --config /config.yml</code></pre>
+<p>The <code>-gui</code> image starts the <a href="guides/gui.html">dashboard</a>:</p>
+<pre><code class="language-bash">docker run -d -p 127.0.0.1:8787:8787 \
+  -v redis-doctor:/home/doctor/.redis-doctor \
+  pjuwy/redis-doctor:latest-gui</code></pre>
+<p>The volume keeps the stored reports and muted findings. The dashboard has <a href="guides/gui.html#who-can-reach-it">no login</a>: without <code>127.0.0.1</code> in <code>-p</code>, anyone who can reach the machine can use it.</p>
+<p>Both run as an unprivileged user (uid 10001). To build them yourself:</p>
+<pre><code class="language-bash">docker build -t redis-doctor .                    # add --build-arg VERSION=x.y.z to set the version
+docker build -t redis-doctor:gui --target gui .</code></pre>
 <h2 id="standalone-binary">Standalone binary<a class="anchor" href="#standalone-binary">#</a></h2>
 <p>Build a single self-contained executable with PyInstaller:</p>
 <pre><code class="language-bash">pip install pyinstaller

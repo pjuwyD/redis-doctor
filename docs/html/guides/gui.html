@@ -63,6 +63,7 @@
 <p>A local web dashboard and JSON API built with FastAPI. Requires the <code>gui</code> extra:</p>
 <pre><code class="language-bash">pip install &#x27;redis-doctor[gui]&#x27;
 redis-doctor serve --host 127.0.0.1 --port 8787</code></pre>
+<p>Or run the <a href="../installation.html#docker">Docker image</a>.</p>
 <p>It binds to <code>127.0.0.1</code> by default — <strong>no data leaves the machine</strong>. Passwords entered for a run are used only for that request and are never persisted; the stored report carries only the redacted target.</p>
 <p><img src="../images/dashboard.png" alt="The Health view: score, critical count, and an overview of memory, keys and clients"></p>
 <h2 id="who-can-reach-it">Who can reach it<a class="anchor" href="#who-can-reach-it">#</a></h2>

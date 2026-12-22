@@ -126,9 +126,15 @@ Where there is only a URL (the dashboard and fleet files), use
 ## Docker
 
 ```bash
-docker build -t redis-doctor .   # add --build-arg VERSION=x.y.z to set the version
-docker run --rm redis-doctor analyze redis://host.docker.internal:6379
+# command line
+docker run --rm pjuwy/redis-doctor analyze redis://host.docker.internal:6379
+
+# web dashboard on http://localhost:8787
+docker run -d -p 127.0.0.1:8787:8787 -v redis-doctor:/home/doctor/.redis-doctor pjuwy/redis-doctor:latest-gui
 ```
+
+The dashboard has no login, so keep the `127.0.0.1` in `-p`. More in the
+[installation guide](https://pjuwyd.github.io/redis-doctor/html/installation.html#docker).
 
 ## Standalone binary
 
@@ -174,7 +180,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: redis-doctor
-              image: redis-doctor:latest
+              image: pjuwy/redis-doctor:latest
               args: ["analyze", "redis://my-redis:6379", "--fail-on", "critical"]
 ```
 

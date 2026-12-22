@@ -7,6 +7,8 @@ pip install 'redis-doctor[gui]'
 redis-doctor serve --host 127.0.0.1 --port 8787
 ```
 
+Or run the [Docker image](../installation.md#docker).
+
 It binds to `127.0.0.1` by default — **no data leaves the machine**. Passwords
 entered for a run are used only for that request and are never persisted; the
 stored report carries only the redacted target.

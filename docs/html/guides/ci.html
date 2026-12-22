@@ -95,7 +95,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: redis-doctor
-              image: redis-doctor:latest
+              image: pjuwy/redis-doctor:latest
               args: [&quot;analyze&quot;, &quot;redis://my-redis:6379&quot;, &quot;--fail-on&quot;, &quot;critical&quot;]</code></pre>
 <h2 id="tips">Tips<a class="anchor" href="#tips">#</a></h2>
 <ul><li>Use <code>--fail-on warning</code> for a stricter gate (exit <code>1</code> on warnings, <code>2</code> on criticals).</li><li>Use <code>--no-fail</code> when you only want to capture a report, not gate the build.</li><li>Pass credentials via <code>REDIS_DOCTOR_PASSWORD</code> / <code>REDIS_DOCTOR_USERNAME</code> rather than embedding them in the URL — the password is redacted from output either way (<a href="../safety.html">Safety</a>).</li><li>Disable noisy rules for your environment in a committed <code>redis-doctor.yml</code> (<a href="../configuration.html">Configuration</a>).</li></ul>

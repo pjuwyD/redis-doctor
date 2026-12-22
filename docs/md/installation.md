@@ -46,15 +46,44 @@ Markdown and JSON export have no such requirement.
 
 ## Docker
 
-A multi-stage `Dockerfile` ships with the project:
+Every release is on [Docker Hub](https://hub.docker.com/r/pjuwy/redis-doctor) for amd64
+and arm64, as two images:
+
+| Tags | Contains |
+|---|---|
+| `latest`, `1.1`, `1.1.1` | command line |
+| `latest-gui`, `1.1-gui`, `1.1.1-gui` | command line and web dashboard, with PDF export |
 
 ```bash
-docker build -t redis-doctor .   # add --build-arg VERSION=x.y.z to set the version
-docker run --rm redis-doctor analyze redis://host.docker.internal:6379
+docker run --rm pjuwy/redis-doctor analyze redis://host.docker.internal:6379
 ```
 
-The image runs as an unprivileged user and uses `redis-doctor` as its entry point. It
-contains the command line only, without the `tui` and `gui` extras.
+`host.docker.internal` is the machine Docker runs on. On Linux, also pass
+`--add-host host.docker.internal:host-gateway`. To use a config file, mount it:
+
+```bash
+docker run --rm -v "$PWD/redis-doctor.yml:/config.yml:ro" pjuwy/redis-doctor \
+  analyze redis://host.docker.internal:6379 --config /config.yml
+```
+
+The `-gui` image starts the [dashboard](guides/gui.md):
+
+```bash
+docker run -d -p 127.0.0.1:8787:8787 \
+  -v redis-doctor:/home/doctor/.redis-doctor \
+  pjuwy/redis-doctor:latest-gui
+```
+
+The volume keeps the stored reports and muted findings. The dashboard has
+[no login](guides/gui.md#who-can-reach-it): without `127.0.0.1` in `-p`, anyone who can
+reach the machine can use it.
+
+Both run as an unprivileged user (uid 10001). To build them yourself:
+
+```bash
+docker build -t redis-doctor .                    # add --build-arg VERSION=x.y.z to set the version
+docker build -t redis-doctor:gui --target gui .
+```
 
 ## Standalone binary
 

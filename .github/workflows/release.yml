@@ -71,3 +71,9 @@ jobs:
             dist/*.whl dist/*.tar.gz \
             --title "${{ github.ref_name }}" \
             --generate-notes
+
+  docker:
+    needs: pypi
+    uses: ./.github/workflows/docker.yml
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
