@@ -177,3 +177,7 @@ spec:
               image: redis-doctor:latest
               args: ["analyze", "redis://my-redis:6379", "--fail-on", "critical"]
 ```
+
+## Contributing
+
+See [CONTRIBUTING.md](https://github.com/pjuwyD/redis-doctor/blob/main/CONTRIBUTING.md).
