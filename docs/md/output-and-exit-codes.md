@@ -36,7 +36,7 @@ In the GUI, the category chart shows only categories that have findings (a wall 
 {
   "target": "redis://localhost:6379/0",
   "generated_at": "2026-06-16T15:42:10+02:00",
-  "redis_doctor_version": "1.2.0",
+  "redis_doctor_version": "1.2.1",
   "health_score": 72,
   "category_scores": { "memory": 60, "clients": 80, "streams": 40 },
   "summary": { "critical": 2, "warning": 7, "info": 11 },

@@ -78,7 +78,7 @@ pip install &#x27;redis-doctor[all]&#x27;       # both</code></pre>
 <p>Markdown and JSON export have no such requirement.</p>
 <h2 id="docker">Docker<a class="anchor" href="#docker">#</a></h2>
 <p>Every release is on <a href="https://hub.docker.com/r/pjuwy/redis-doctor">Docker Hub</a> for amd64 and arm64, as two images:</p>
-<div class="table-wrap"><table><thead><tr><th>Tags</th><th>Contains</th></tr></thead><tbody><tr><td><code>latest</code>, <code>1.2</code>, <code>1.2.0</code></td><td>command line</td></tr><tr><td><code>latest-gui</code>, <code>1.2-gui</code>, <code>1.2.0-gui</code></td><td>command line and web dashboard, with PDF export</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Tags</th><th>Contains</th></tr></thead><tbody><tr><td><code>latest</code>, <code>1.2</code>, <code>1.2.1</code></td><td>command line</td></tr><tr><td><code>latest-gui</code>, <code>1.2-gui</code>, <code>1.2.1-gui</code></td><td>command line and web dashboard, with PDF export</td></tr></tbody></table></div>
 <pre><code class="language-bash">docker run --rm pjuwy/redis-doctor analyze redis://host.docker.internal:6379</code></pre>
 <p><code>host.docker.internal</code> is the machine Docker runs on. On Linux, also pass <code>--add-host host.docker.internal:host-gateway</code>. To use a config file, mount it:</p>
 <pre><code class="language-bash">docker run --rm -v &quot;$PWD/redis-doctor.yml:/config.yml:ro&quot; pjuwy/redis-doctor \
