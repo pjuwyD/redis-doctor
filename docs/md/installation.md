@@ -51,8 +51,8 @@ and arm64, as two images:
 
 | Tags | Contains |
 |---|---|
-| `latest`, `1.1`, `1.1.1` | command line |
-| `latest-gui`, `1.1-gui`, `1.1.1-gui` | command line and web dashboard, with PDF export |
+| `latest`, `1.2`, `1.2.0` | command line |
+| `latest-gui`, `1.2-gui`, `1.2.0-gui` | command line and web dashboard, with PDF export |
 
 ```bash
 docker run --rm pjuwy/redis-doctor analyze redis://host.docker.internal:6379

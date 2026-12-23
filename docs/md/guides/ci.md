@@ -10,10 +10,14 @@ so it drops straight into a pipeline as a health gate. See the full
 - name: Redis health gate
   run: |
     pipx install redis-doctor
-    redis-doctor analyze "$REDIS_URL" --fail-on critical
+    redis-doctor analyze "$REDIS_URL" --fail-on critical --require-complete \
+      --sample-size 5000000 --max-scan-seconds 300
   env:
     REDIS_URL: ${{ secrets.REDIS_URL }}
 ```
+
+Up to 10,000 keys you can leave out the two scan limits, see
+[Large databases](#large-databases).
 
 Archive a JSON report as an artifact and compare across runs:
 
@@ -29,13 +33,10 @@ Archive a JSON report as an artifact and compare across runs:
 ## Large databases
 
 By default a run samples 10,000 keys, so on a larger database exit code `0` can mean
-"nothing found in the part I checked". To rule that out, let it read everything and fail
-if it couldn't:
-
-```bash
-redis-doctor analyze "$REDIS_URL" --fail-on critical --require-complete \
-  --sample-size 5000000 --max-scan-seconds 300
-```
+"nothing found in the part I checked". To rule that out, the GitHub Actions and
+GitLab examples raise `--sample-size` and `--max-scan-seconds` so the run reads everything,
+and `--require-complete` makes it fail if it couldn't. Needs redis-doctor 1.2.0 or later.
+Such a run needs about 0.5 GB of memory per million keys.
 
 Exit code `6` means something wasn't covered. This includes modules skipped because the
 user lacks a permission; leave those out with `--skip`.
@@ -47,10 +48,15 @@ redis-health:
   image: python:3.11-slim
   script:
     - pip install redis-doctor
-    - redis-doctor analyze "$REDIS_URL" --fail-on critical
+    - >-
+      redis-doctor analyze "$REDIS_URL" --fail-on critical --require-complete
+      --sample-size 5000000 --max-scan-seconds 300
 ```
 
 ## Kubernetes CronJob
+
+This one runs every hour, so it checks a sample instead of reading
+[all keys](#large-databases) each time.
 
 ```yaml
 apiVersion: batch/v1

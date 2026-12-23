@@ -119,6 +119,7 @@ Where there is only a URL (the dashboard and fleet files), use
 3  connection / authentication error
 4  invalid config / arguments
 5  internal error
+6  incomplete run (only with --require-complete)
 ```
 
 `--fail-on none|warning|critical` (default none); `--no-fail` forces exit 0.
@@ -151,7 +152,8 @@ GitHub Actions:
 - name: Redis health gate
   run: |
     pipx install redis-doctor
-    redis-doctor analyze "$REDIS_URL" --fail-on critical
+    redis-doctor analyze "$REDIS_URL" --fail-on critical --require-complete \
+      --sample-size 5000000 --max-scan-seconds 300
 ```
 
 GitLab CI:
@@ -161,10 +163,16 @@ redis-health:
   image: python:3.11-slim
   script:
     - pip install redis-doctor
-    - redis-doctor analyze "$REDIS_URL" --fail-on critical
+    - >-
+      redis-doctor analyze "$REDIS_URL" --fail-on critical --require-complete
+      --sample-size 5000000 --max-scan-seconds 300
 ```
 
-Kubernetes CronJob:
+`--require-complete` fails the job with exit code `6` if something could not be checked. Up
+to 10,000 keys you can leave out the two scan limits. See
+[large databases](https://pjuwyd.github.io/redis-doctor/html/guides/ci.html#large-databases).
+
+Kubernetes CronJob, on a sample of 10,000 keys because it runs every hour:
 
 ```yaml
 apiVersion: batch/v1
