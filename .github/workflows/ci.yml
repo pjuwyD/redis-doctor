@@ -47,11 +47,13 @@ jobs:
         run: pytest -q
 
   integration:
+    name: ${{ matrix.tests }} (${{ matrix.client.redis-py }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
+        tests: [servers, topologies, dashboard, tools]
+        client:
           - { python-version: "3.11", redis-py: "redis==5.0.0" } # the oldest supported
           - { python-version: "3.14", redis-py: "redis" }
     steps:
@@ -61,11 +63,15 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: ${{ matrix.client.python-version }}
           cache: pip
 
       - name: Install project
-        run: pip install -e ".[dev]" "${{ matrix.redis-py }}"
+        run: pip install -e ".[all,dev]" "${{ matrix.client.redis-py }}"
+
+      - name: Install a browser
+        if: matrix.tests == 'dashboard'
+        run: playwright install --with-deps --only-shell chromium
 
       - name: Test against real servers
-        run: pytest tests/integration -m integration -v --durations=5
+        run: pytest tests/integration/test_${{ matrix.tests }}.py -m integration -v --durations=5

@@ -26,6 +26,7 @@ These tests use a fake Redis, so no server is needed. If you have Docker, also r
 ones that start real servers (Redis 6.2, 7 and 8, Valkey, Dragonfly):
 
 ```bash
+playwright install chromium   # once, for the dashboard test
 pytest -m integration
 ```
 

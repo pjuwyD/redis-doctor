@@ -18,6 +18,7 @@ ruff format --check redis_doctor tests
 ## Integration tests
 
 ```bash
+playwright install chromium           # once, for the click-through below
 pytest -m integration                 # everything
 pytest -m integration -k dragonfly    # one kind of server
 ```
@@ -30,6 +31,10 @@ afterwards. CI runs them on every push, with the oldest supported redis-py and t
   command.
 - `test_topologies.py` builds a master with a replica, a Sentinel setup, and a cluster
   with and without TLS, then breaks each one and expects the matching finding.
+- `test_dashboard.py` calls the dashboard's API on the same five servers: analyze, mute,
+  and Explore on every key type. On Redis 8 and Dragonfly it also clicks through the page
+  in headless Chromium.
+- `test_tools.py` covers fleet runs, `diff` and the terminal UI on Redis 8.
 
 Images are listed in `servers.py`. Their tags follow new releases, so a new server version
 can fail CI without a change here.

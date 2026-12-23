@@ -67,10 +67,11 @@ ruff format --check redis_doctor tests</code></pre>
 <h2 id="layout">Layout<a class="anchor" href="#layout">#</a></h2>
 <ul><li><code>tests/unit/</code> — fast tests using <strong>fakeredis</strong> and synthetic data.</li><li><code>tests/integration/</code> — tests against real servers in Docker. A plain <code>pytest</code> leaves them out.</li><li><code>tests/conftest.py</code> — fixtures: <code>fake_redis</code> and <code>safe_fake</code> (a <code>SafeRedis</code> over fakeredis).</li></ul>
 <h2 id="integration-tests">Integration tests<a class="anchor" href="#integration-tests">#</a></h2>
-<pre><code class="language-bash">pytest -m integration                 # everything
+<pre><code class="language-bash">playwright install chromium           # once, for the click-through below
+pytest -m integration                 # everything
 pytest -m integration -k dragonfly    # one kind of server</code></pre>
 <p>They need Docker, start their own containers on random local ports, and remove them afterwards. CI runs them on every push, with the oldest supported redis-py and the newest.</p>
-<ul><li><code>test_servers.py</code> runs every command on Redis 6.2, 7 and 8, Valkey 8 and Dragonfly. It also checks that an analysis leaves the data and settings unchanged and uses no write command.</li><li><code>test_topologies.py</code> builds a master with a replica, a Sentinel setup, and a cluster with and without TLS, then breaks each one and expects the matching finding.</li></ul>
+<ul><li><code>test_servers.py</code> runs every command on Redis 6.2, 7 and 8, Valkey 8 and Dragonfly. It also checks that an analysis leaves the data and settings unchanged and uses no write command.</li><li><code>test_topologies.py</code> builds a master with a replica, a Sentinel setup, and a cluster with and without TLS, then breaks each one and expects the matching finding.</li><li><code>test_dashboard.py</code> calls the dashboard&#x27;s API on the same five servers: analyze, mute, and Explore on every key type. On Redis 8 and Dragonfly it also clicks through the page in headless Chromium.</li><li><code>test_tools.py</code> covers fleet runs, <code>diff</code> and the terminal UI on Redis 8.</li></ul>
 <p>Images are listed in <code>servers.py</code>. Their tags follow new releases, so a new server version can fail CI without a change here.</p>
 <h2 id="how-analyzers-are-tested">How analyzers are tested<a class="anchor" href="#how-analyzers-are-tested">#</a></h2>
 <p>Build a <code>RunContext</code>, drop synthetic data into <code>ctx.collected</code>, call the analyzer, and assert on finding IDs and severities:</p>

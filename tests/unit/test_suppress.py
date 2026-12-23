@@ -60,9 +60,9 @@ def test_match_scoped_to_affected():
 
 
 def test_match_scoped_to_target():
-    s = _supp(finding_id="memory.high_usage", target="redis://prod/0")
-    assert s.matches(_f(), "redis://prod/0")
-    assert not s.matches(_f(), "redis://staging/0")
+    s = _supp(finding_id="memory.high_usage", target="redis://prod:6379/0")
+    assert s.matches(_f(), "redis://prod:6379/0")
+    assert not s.matches(_f(), "redis://staging:6379/0")
 
 
 def test_expired_not_active():
@@ -138,3 +138,15 @@ def test_gui_suppression_crud(tmp_path):
     assert any(r["id"] == sid and r["active"] for r in rows)
     client.delete(f"/api/suppressions/{sid}")
     assert all(r["id"] != sid for r in client.get("/api/suppressions").json())
+
+
+def test_target_is_stored_the_way_reports_show_it(tmp_path):
+    store = SuppressionStore(str(tmp_path / "s.db"))
+    until = datetime.now(UTC) + timedelta(hours=1)
+    store.add("a.b", until, target="redis://:secret@localhost:6379")
+    store.add("a.b", until, target="redis://:***@localhost:6379/0")
+    assert {s.target for s in store.list()} == {"redis://:***@localhost:6379/0"}
+    assert b"secret" not in (tmp_path / "s.db").read_bytes()
+
+    store.add("a.b", until, target="sentinel://mymaster")
+    assert store.list()[0].target == "sentinel://mymaster"

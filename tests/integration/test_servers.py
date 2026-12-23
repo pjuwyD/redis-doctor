@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import redis
 
-from .conftest import finding_ids
+from .conftest import changes_nothing, finding_ids
 from .servers import IMAGES, server, wait_for
 
 
@@ -85,30 +85,11 @@ def test_other_commands(target, doctor, command):
     assert doctor(name, url, *args)["skipped"] == []
 
 
-def _snapshot(client: redis.Redis):
-    keys = sorted(client.scan_iter())
-    return client.config_get("*"), [(k, client.type(k), client.dump(k)) for k in keys]
-
-
-def _is_write(client: redis.Redis, command: str) -> bool:
-    [info] = client.execute_command("COMMAND", "INFO", command).values()
-    return any("write" in str(flag) for flag in info["flags"])
-
-
 def test_analyze_changes_nothing(target, doctor):
     url, _ = target
-    # DUMP replies are binary, so this client must not decode.
-    raw = redis.Redis.from_url(url)
-    before = _snapshot(raw)
-    raw.config_resetstat()
-    doctor("analyze", url)
-    used = [name.removeprefix("cmdstat_") for name in raw.info("commandstats")]
-
-    assert _snapshot(raw) == before
+    with changes_nothing(url) as used:
+        doctor("analyze", url)
     assert "scan" in used
-    assert _is_write(raw, "set")
-    assert [name for name in used if _is_write(raw, name.split(" ")[0])] == []
-    raw.close()
 
 
 def test_restricted_user_skips_modules(target, doctor):

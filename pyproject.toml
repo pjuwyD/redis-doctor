@@ -45,6 +45,7 @@ dev = [
     "ruff>=0.5",
     "httpx>=0.27",
     "trustme>=1.1",
+    "playwright>=1.49",
 ]
 all = [
     "redis-doctor[tui,gui]",

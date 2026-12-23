@@ -19,8 +19,10 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from .connection import parse_target, redact_url
+from .errors import RedisDoctorError
 from .models.finding import Finding
 
 DEFAULT_PATH = "~/.redis-doctor/suppressions.db"
@@ -45,6 +47,17 @@ class Suppression(BaseModel):
     until: datetime
     reason: str = ""
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @field_validator("target")
+    @classmethod
+    def _as_in_reports(cls, target: str | None) -> str | None:
+        """Write the target the way reports do: with port and db, without the password."""
+        if not target:
+            return None
+        try:
+            return parse_target(target).redacted_url()
+        except (RedisDoctorError, ValueError):
+            return redact_url(target)  # for example a Sentinel report
 
     def is_active(self, now: datetime | None = None) -> bool:
         return self.until > (now or datetime.now(UTC))
@@ -116,23 +129,24 @@ class SuppressionStore:
         target: str | None = None,
         reason: str = "",
     ) -> Suppression:
-        created = datetime.now(UTC)
+        added = Suppression(
+            finding_id=finding_id, affected=affected, target=target, until=until, reason=reason
+        )
         with self._connect() as conn:
             cur = conn.execute(
                 "INSERT INTO suppressions (finding_id, affected, target, until, reason, created_at)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
-                (finding_id, affected, target, until.isoformat(), reason, created.isoformat()),
+                (
+                    added.finding_id,
+                    added.affected,
+                    added.target,
+                    added.until.isoformat(),
+                    added.reason,
+                    added.created_at.isoformat(),
+                ),
             )
-            rid = int(cur.lastrowid)
-        return Suppression(
-            id=rid,
-            finding_id=finding_id,
-            affected=affected,
-            target=target,
-            until=until,
-            reason=reason,
-            created_at=created,
-        )
+            added.id = int(cur.lastrowid)
+        return added
 
     def _row(self, r: sqlite3.Row) -> Suppression:
         return Suppression(
