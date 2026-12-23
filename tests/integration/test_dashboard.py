@@ -204,6 +204,8 @@ def test_click_through(kind, tmp_path):
         name = "Dragonfly" if kind == "dragonfly" else "Redis"
         expect(page.locator("#hero")).to_contain_text(re.compile(rf"{name} \d+\.\d+"))
         expect(page.locator("#findings")).to_contain_text("ttl.locks_without_ttl")
+        ttl = page.locator(".bar").filter(has_text=re.compile("^ttl"))
+        expect(ttl).to_contain_text(re.compile(r"−15\s*1 critical"))
 
         page.get_by_role("button", name="Explore").click()
         page.get_by_role("button", name="Scan", exact=True).click()

@@ -29,8 +29,8 @@ the internet, so it also works offline. The target field at the top is shared by
 **Analyze** and Explore. For TLS options, see [Connection flags](../commands/index.md#tls).
 
 - **Health**: score, severity counts, an overview (keys, streams, scripts, clients
-  by state, memory, hit rate, commands per second), the categories that lost points,
-  and the findings. Expand a finding for its evidence, fixes and commands to check it
+  by state, memory, hit rate, commands per second), the points each area costs, and the
+  findings. Expand a finding for its evidence, fixes and commands to check it
   yourself, or mute it for 24 hours. Opens on the latest stored report.
 - **Explore**: browse keys read-only with metadata and a bounded preview. Tick
   **Read full values** to read whole values. See the [Explore guide](explore.md).

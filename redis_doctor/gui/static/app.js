@@ -238,11 +238,24 @@ function renderHero() {
 }
 
 function renderCategories(report) {
-  const bad = Object.entries(report.category_scores || {}).filter(([, v]) => v < 100).sort((a, b) => a[1] - b[1]);
-  $("#cat-wrap").hidden = !bad.length;
-  $("#cats").innerHTML = bad
-    .map(([n, v]) => `<div class="bar" title="${esc(n)}: ${v} out of 100"><span>${esc(n)}</span><div class="track"><i style="width:${Number(v)}%;--c:var(--${scoreTone(v)})"></i></div><b>${v}</b></div>`)
-    .join("");
+  const areas = Object.entries(report.category_scores || {})
+    .filter(([, score]) => score < 100)
+    .map(([name, score]) => {
+      const count = (severity) => report.findings.filter((f) => f.category === name && f.severity === severity).length;
+      return { name, lost: 100 - score, critical: count("critical"), warnings: count("warning") };
+    })
+    .sort((a, b) => b.lost - a.lost);
+  $("#cat-wrap").hidden = !areas.length;
+  if (!areas.length) return;
+  // The scale starts at 30 points, so that a single warning never fills the bar.
+  const scale = Math.max(30, areas[0].lost);
+  const total = areas.reduce((sum, a) => sum + a.lost, 0);
+  $("#cats").innerHTML = areas
+    .map((a) => {
+      const why = [a.critical && `${a.critical} critical`, a.warnings && plural(a.warnings, "warning")].filter(Boolean).join(", ");
+      return `<div class="bar"><span>${esc(a.name)}</span><div class="track"><i style="width:${(a.lost / scale) * 100}%;--c:var(--${a.critical ? "danger" : "warn"})"></i></div><b>−${a.lost}</b><span class="why">${why}</span></div>`;
+    })
+    .join("") + `<p class="note">${plural(total, "point")} lost in total, so the score is ${report.health_score} out of 100.</p>`;
 }
 
 const plain = (v) => (v !== null && typeof v === "object" ? JSON.stringify(v) : String(v));
