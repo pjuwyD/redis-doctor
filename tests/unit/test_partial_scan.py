@@ -10,6 +10,7 @@ from rich.console import Console
 from typer.testing import CliRunner
 
 from redis_doctor import cli
+from redis_doctor.collectors import keyspace
 from redis_doctor.config import Config
 from redis_doctor.output import markdown, terminal
 from redis_doctor.pipeline import run_pipeline
@@ -71,9 +72,9 @@ def test_finds_collections_and_streams_outside_the_sample(big_db):
 
 
 def test_shares_use_only_the_sample(big_db):
-    keyspace = _run(big_db).stats["keyspace"]
-    assert keyspace["scanned"] == 10
-    assert sum(keyspace["type_distribution"].values()) == 10
+    stats = _run(big_db).stats["keyspace"]
+    assert stats["scanned"] == 10
+    assert sum(stats["type_distribution"].values()) == 10
 
 
 def test_says_what_was_partly_checked(big_db):
@@ -127,6 +128,36 @@ def test_failed_lookups_are_reported(big_db, monkeypatch):
     report = _run(big_db)
     assert not report.complete
     assert any("NOPERM" in s.reason for s in report.skipped)
+
+
+def test_ttl_is_read_only_for_kept_keys(big_db, monkeypatch):
+    big_db.client.expire("large", 1000)
+    pipe, looked_up = big_db.pipe, []
+
+    def spy(commands):
+        looked_up.extend(c[1] for c in commands if c[0] == "TTL")
+        return pipe(commands)
+
+    monkeypatch.setattr(big_db, "pipe", spy)
+    report = _run(big_db, only=["bigkey", "types"])
+    [large] = [k for k in report.stats["keyspace"]["sampled_keys"] if k["key"] == "large"]
+    assert 0 < large["ttl"] <= 1000
+    # The sample, the large hash and the 100 longest streams, not the 300 small hashes.
+    assert len(looked_up) <= 10 + 1 + 100
+
+
+def test_full_scan_uses_small_pipelines(big_db, monkeypatch):
+    monkeypatch.setattr(keyspace, "ENRICH_BATCH", 50)
+    pipe, sizes = big_db.pipe, []
+    monkeypatch.setattr(big_db, "pipe", lambda cmds: sizes.append(len(cmds)) or pipe(cmds))
+    report = _run(big_db, sample_size=1000, count=1000)
+    assert max(sizes) == 150
+    assert report.stats["keyspace"]["type_distribution"] == {
+        "string": 300,
+        "hash": 301,
+        "stream": 130,
+    }
+    assert [f.affected for f in report.findings if f.id == "bigkey.large_collection"] == [["large"]]
 
 
 def test_header_names_the_server_without_the_server_module(big_db):

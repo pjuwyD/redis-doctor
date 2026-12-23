@@ -12,6 +12,7 @@ and keeps the large ones, within the same time limit.
 from __future__ import annotations
 
 import fnmatch
+import sys
 import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -35,6 +36,7 @@ _SIZE_CMD = {
     "stream": "XLEN",
 }
 MAX_STREAMS = 100
+ENRICH_BATCH = 1000
 _COLLECTIONS = ("stream", "hash", "zset", "set", "list")
 UNTRIMMED_MIN_ELEMENTS = 1000
 
@@ -224,7 +226,7 @@ class KeyspaceCollector(Collector):
                 ]
                 seen.update(names)
                 infos = self._measure(ctx, names, ktype, failed)
-                data.found += [ki for ki in infos if is_large(ki)]
+                data.found += self._add_ttl(ctx, [ki for ki in infos if is_large(ki)], failed)
                 if ktype == "stream":
                     data.stream_count += len(infos)
                     small_streams += [ki for ki in infos if not is_large(ki)]
@@ -234,27 +236,35 @@ class KeyspaceCollector(Collector):
                     break
             if data.unsearched:
                 break
-        data.found += small_streams
+        data.found += self._add_ttl(ctx, small_streams, failed)
         if failed:
             ctx.skip("keyspace", f"{len(failed):,} key lookups failed: {failed[0]}")
 
     def _measure(self, ctx, names: list[str], ktype: str, failed: list) -> list[KeyInfo]:
         if not names:
             return []
-        lookups = ((_SIZE_CMD[ktype],), ("TTL",), ("MEMORY", "USAGE"))
+        lookups = ((_SIZE_CMD[ktype],), ("MEMORY", "USAGE"))
         res = ctx.redis.pipe([(*cmd, k) for k in names for cmd in lookups])
         failed += _failures(res)
         return [
             KeyInfo(
                 key=k,
                 type=ktype,
-                element_count=_as_int_or_none(res[3 * i]),
-                ttl_seconds=_as_int(res[3 * i + 1], -1),
-                memory_bytes=_as_int_or_none(res[3 * i + 2]),
+                element_count=_as_int_or_none(res[2 * i]),
+                memory_bytes=_as_int_or_none(res[2 * i + 1]),
             )
             for i, k in enumerate(names)
-            if res[3 * i + 1] != -2  # expired in the meantime
+            if res[2 * i + 1] is not None  # expired in the meantime
         ]
+
+    def _add_ttl(self, ctx, infos: list[KeyInfo], failed: list) -> list[KeyInfo]:
+        if not infos:
+            return []
+        res = ctx.redis.pipe([("TTL", ki.key) for ki in infos])
+        failed += _failures(res)
+        for ki, ttl in zip(infos, res, strict=True):
+            ki.ttl_seconds = _as_int(ttl, -1)
+        return [ki for ki in infos if ki.ttl_seconds != -2]
 
     def _scan_keys(self, ctx, scan, ignore_patterns, start) -> list[str]:
         names: list[str] = []
@@ -282,47 +292,40 @@ class KeyspaceCollector(Collector):
         return unique[: scan.sample_size]
 
     def _enrich(self, ctx, key_names: list[str]) -> tuple[list[KeyInfo], int]:
-        if not key_names:
-            return [], 0
-
-        # Pass 1: TYPE, TTL, MEMORY USAGE per key.
-        cmds: list[tuple] = []
-        for k in key_names:
-            cmds.append(("TYPE", k))
-            cmds.append(("TTL", k))
-            cmds.append(("MEMORY", "USAGE", k))
-        res = ctx.redis.pipe(cmds)
-
-        failed = _failures(res)
         infos: list[KeyInfo] = []
-        size_cmds: list[tuple] = []
-        size_targets: list[int] = []
-        vanished = 0
-        for i, k in enumerate(key_names):
-            ktype = _as_str(res[3 * i])
-            ttl = _as_int(res[3 * i + 1], -1)
-            mem = _as_int_or_none(res[3 * i + 2])
-            if ktype in ("none", ""):
-                vanished += not isinstance(res[3 * i], Exception)
-                infos.append(KeyInfo(key=k, type="none", ttl_seconds=-2, memory_bytes=mem))
-                continue
-            info = KeyInfo(key=k, type=ktype, ttl_seconds=ttl, memory_bytes=mem)
-            infos.append(info)
-            size_cmd = _SIZE_CMD.get(ktype)
-            if size_cmd:
-                size_cmds.append((size_cmd, k))
-                size_targets.append(len(infos) - 1)
-
-        # Pass 2: element counts for collection types.
-        if size_cmds:
-            size_res = ctx.redis.pipe(size_cmds)
-            failed += _failures(size_res)
-            for idx, value in zip(size_targets, size_res, strict=False):
-                infos[idx].element_count = _as_int_or_none(value)
-
+        failed: list[Exception] = []
+        # In batches, one pipeline for a full scan would hold millions of commands in memory.
+        for i in range(0, len(key_names), ENRICH_BATCH):
+            infos += self._enrich_batch(ctx, key_names[i : i + ENRICH_BATCH], failed)
         if failed:
             ctx.skip("keyspace", f"{len(failed):,} key lookups failed: {failed[0]}")
-        return infos, vanished
+        return infos, sum(ki.type == "none" and ki.ttl_seconds == -2 for ki in infos)
+
+    def _enrich_batch(self, ctx, key_names: list[str], failed: list) -> list[KeyInfo]:
+        # Pass 1: TYPE, TTL, MEMORY USAGE per key.
+        lookups = (("TYPE",), ("TTL",), ("MEMORY", "USAGE"))
+        res = ctx.redis.pipe([(*cmd, k) for k in key_names for cmd in lookups])
+        failed += _failures(res)
+
+        infos: list[KeyInfo] = []
+        for i, k in enumerate(key_names):
+            ktype, ttl, mem = res[3 * i : 3 * i + 3]
+            info = KeyInfo(
+                key=k,
+                type=sys.intern(_as_str(ktype) or "none"),
+                ttl_seconds=_as_int(ttl, -1),
+                memory_bytes=_as_int_or_none(mem),
+            )
+            infos.append(info)
+
+        # Pass 2: element counts for collection types.
+        sized = [ki for ki in infos if ki.type in _SIZE_CMD]
+        if sized:
+            res = ctx.redis.pipe([(_SIZE_CMD[ki.type], ki.key) for ki in sized])
+            failed += _failures(res)
+            for ki, value in zip(sized, res, strict=True):
+                ki.element_count = _as_int_or_none(value)
+        return infos
 
 
 def _failures(replies: list) -> list[Exception]:

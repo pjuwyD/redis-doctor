@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from pydantic import BaseModel, Field
 
 from .finding import Confidence
 
 
-class KeyInfo(BaseModel):
+@dataclass(slots=True)  # a full scan creates millions of these
+class KeyInfo:
     key: str
     type: str = "none"
     ttl_seconds: int = -1  # -1 = no TTL, -2 = missing/expired during scan
