@@ -55,7 +55,8 @@ commands like `XTRIM` or `XAUTOCLAIM`, but the tool never runs them.
 - **Slowlog arguments are redacted** — `AUTH`/`HELLO` arguments and any
   high-entropy token are replaced with `***`.
 - The keyspace is **sampled, not fully scanned**, and the report states the sample
-  size and confidence.
+  size and confidence. Only streams and collections are searched for in all keys, within
+  the scan time limit.
 
 ## Least-privilege user
 

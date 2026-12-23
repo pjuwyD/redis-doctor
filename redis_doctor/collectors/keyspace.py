@@ -3,6 +3,10 @@
 Uses SCAN with COUNT, never KEYS. Stops when the sample size or max scan time is
 reached. Enriches each sampled key with type, TTL, memory, and element count so
 the TTL, big-key, and type analyzers can reuse one sample.
+
+One huge key in a large database is unlikely to be in the sample. If the sample is
+incomplete, a second pass goes through all collections and streams with SCAN TYPE
+and keeps the large ones, within the same time limit.
 """
 
 from __future__ import annotations
@@ -11,6 +15,8 @@ import fnmatch
 import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
+
+import redis
 
 from ..models.finding import Confidence
 from ..models.sample import KeyInfo, KeySample
@@ -28,6 +34,9 @@ _SIZE_CMD = {
     "hash": "HLEN",
     "stream": "XLEN",
 }
+MAX_STREAMS = 100
+_COLLECTIONS = ("stream", "hash", "zset", "set", "list")
+UNTRIMMED_MIN_ELEMENTS = 1000
 
 
 def tokenize_prefix(key: str, depth: int, separators: str) -> str:
@@ -78,6 +87,15 @@ class KeyspaceData:
     by_count: list[PrefixStat] = field(default_factory=list)
     by_memory: list[PrefixStat] = field(default_factory=list)
     type_distribution: dict[str, int] = field(default_factory=dict)
+    # Large collections and the longest streams that are not in the sample.
+    found: list[KeyInfo] = field(default_factory=list)
+    stream_count: int = 0  # every stream seen, also those not kept in found
+    unsearched: list[str] = field(default_factory=list)  # types the time limit cut off
+
+    @property
+    def all_keys(self) -> list[KeyInfo]:
+        """For checks on single keys. Shares and ratios must use the sample alone."""
+        return self.sample.keys + self.found
 
 
 def group_prefixes(
@@ -127,6 +145,7 @@ class KeyspaceCollector(Collector):
             ctx.skip(
                 "keyspace",
                 f"MEMORY USAGE skipped for {vanished} keys: keys expired during scan",
+                expected=True,
             )
 
         scanned = len(key_names)
@@ -148,13 +167,94 @@ class KeyspaceCollector(Collector):
         for ki in keys:
             type_dist[ki.type] = type_dist.get(ki.type, 0) + 1
 
-        return KeyspaceData(
+        data = KeyspaceData(
             sample=sample,
             dbsize=dbsize,
             by_count=by_count,
             by_memory=by_memory,
             type_distribution=type_dist,
+            stream_count=type_dist.get("stream", 0),
         )
+        if not complete:
+            self._find_collections(ctx, data, set(key_names), start)
+        return data
+
+    def _find_collections(self, ctx, data: KeyspaceData, seen: set[str], start: float) -> None:
+        """Add the streams and large collections that the sample missed."""
+        if ctx.modules & {"bigkey", "types"}:
+            types = _COLLECTIONS
+        else:
+            types = ("stream",) if "streams" in ctx.modules else ()
+        elements = min(
+            ctx.limits("bigkey.large_collection").large_collection,
+            ctx.limits("bigkey.huge_collection").huge_collection,
+            UNTRIMMED_MIN_ELEMENTS,
+        )
+        megabytes = min(
+            ctx.limits("bigkey.big_memory").big_key_mb,
+            ctx.limits("bigkey.huge_memory").huge_key_mb,
+        )
+
+        def is_large(ki: KeyInfo) -> bool:
+            return (ki.element_count or 0) >= elements or (
+                (ki.memory_bytes or 0) > megabytes * 1024 * 1024
+            )
+
+        failed: list[Exception] = []
+        small_streams: list[KeyInfo] = []
+        for i, ktype in enumerate(types):
+            cursor = 0
+            while True:
+                if time.monotonic() - start >= ctx.config.scan.max_seconds:
+                    data.unsearched = list(types[i:])
+                    break
+                try:
+                    cursor, batch = ctx.redis.execute(
+                        "SCAN", cursor, "COUNT", ctx.config.scan.count, "TYPE", ktype
+                    )
+                except redis.ResponseError:  # before Redis 6.0
+                    data.unsearched = list(types[i:])
+                    break
+                cursor = int(cursor)
+                names = [
+                    k
+                    for k in dict.fromkeys(map(_as_str, batch))
+                    if k not in seen
+                    and not any(fnmatch.fnmatch(k, p) for p in ctx.config.ignore.keys)
+                ]
+                seen.update(names)
+                infos = self._measure(ctx, names, ktype, failed)
+                data.found += [ki for ki in infos if is_large(ki)]
+                if ktype == "stream":
+                    data.stream_count += len(infos)
+                    small_streams += [ki for ki in infos if not is_large(ki)]
+                    small_streams.sort(key=lambda ki: ki.element_count or 0, reverse=True)
+                    del small_streams[MAX_STREAMS:]
+                if cursor == 0:
+                    break
+            if data.unsearched:
+                break
+        data.found += small_streams
+        if failed:
+            ctx.skip("keyspace", f"{len(failed):,} key lookups failed: {failed[0]}")
+
+    def _measure(self, ctx, names: list[str], ktype: str, failed: list) -> list[KeyInfo]:
+        if not names:
+            return []
+        lookups = ((_SIZE_CMD[ktype],), ("TTL",), ("MEMORY", "USAGE"))
+        res = ctx.redis.pipe([(*cmd, k) for k in names for cmd in lookups])
+        failed += _failures(res)
+        return [
+            KeyInfo(
+                key=k,
+                type=ktype,
+                element_count=_as_int_or_none(res[3 * i]),
+                ttl_seconds=_as_int(res[3 * i + 1], -1),
+                memory_bytes=_as_int_or_none(res[3 * i + 2]),
+            )
+            for i, k in enumerate(names)
+            if res[3 * i + 1] != -2  # expired in the meantime
+        ]
 
     def _scan_keys(self, ctx, scan, ignore_patterns, start) -> list[str]:
         names: list[str] = []
@@ -193,6 +293,7 @@ class KeyspaceCollector(Collector):
             cmds.append(("MEMORY", "USAGE", k))
         res = ctx.redis.pipe(cmds)
 
+        failed = _failures(res)
         infos: list[KeyInfo] = []
         size_cmds: list[tuple] = []
         size_targets: list[int] = []
@@ -202,7 +303,7 @@ class KeyspaceCollector(Collector):
             ttl = _as_int(res[3 * i + 1], -1)
             mem = _as_int_or_none(res[3 * i + 2])
             if ktype in ("none", ""):
-                vanished += 1
+                vanished += not isinstance(res[3 * i], Exception)
                 infos.append(KeyInfo(key=k, type="none", ttl_seconds=-2, memory_bytes=mem))
                 continue
             info = KeyInfo(key=k, type=ktype, ttl_seconds=ttl, memory_bytes=mem)
@@ -215,10 +316,18 @@ class KeyspaceCollector(Collector):
         # Pass 2: element counts for collection types.
         if size_cmds:
             size_res = ctx.redis.pipe(size_cmds)
+            failed += _failures(size_res)
             for idx, value in zip(size_targets, size_res, strict=False):
                 infos[idx].element_count = _as_int_or_none(value)
 
+        if failed:
+            ctx.skip("keyspace", f"{len(failed):,} key lookups failed: {failed[0]}")
         return infos, vanished
+
+
+def _failures(replies: list) -> list[Exception]:
+    """Lookups that failed, except where a key was replaced by one of another type."""
+    return [r for r in replies if isinstance(r, Exception) and "WRONGTYPE" not in str(r)]
 
 
 def _as_str(value) -> str:

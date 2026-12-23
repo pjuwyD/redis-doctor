@@ -104,6 +104,46 @@ def test_restricted_user_skips_modules(target, doctor):
     assert "info" not in skipped
 
 
+@pytest.fixture(scope="module")
+def larger_db(target):
+    """A second database on the same server, much larger than the sample."""
+    url, client = target
+    with redis.Redis(port=client.connection_pool.connection_kwargs["port"], db=1) as db:
+        pipe = db.pipeline()
+        for i in range(3000):
+            pipe.set(f"cache:{i}", "x")
+        for name in ("a", "b", "c"):
+            pipe.xadd(f"events:{name}", {"n": 1})
+        pipe.hset("big:hash", mapping={f"f{i}": i for i in range(12_000)})
+        pipe.rpush("big:list", *range(12_000))
+        pipe.execute()
+        yield f"{url}/1"
+        db.flushdb()
+
+
+def test_small_sample_still_finds_collections(larger_db, doctor):
+    sample = ("--sample-size", "10", "--scan-count", "10")
+    report = doctor("analyze", larger_db, *sample, "--only", "bigkey,streams")
+    large = [f["affected"][0] for f in report["findings"] if f["id"] == "bigkey.large_collection"]
+
+    assert sorted(large) == ["big:hash", "big:list"]
+    assert sorted(s["name"] for s in report["stats"]["streams"]) == [
+        "events:a",
+        "events:b",
+        "events:c",
+    ]
+    assert report["skipped"] == []
+    assert [p["module"] for p in report["partial"]] == ["bigkey"]
+    assert report["server"]["redis_version"]
+
+
+def test_require_complete(larger_db, doctor):
+    small = ("--sample-size", "10", "--scan-count", "10", "--require-complete")
+    doctor("analyze", larger_db, "--only", "bigkey", *small, exit_code=6)
+    doctor("analyze", larger_db, "--only", "streams", *small)
+    doctor("analyze", larger_db, "--only", "bigkey,streams", "--require-complete")
+
+
 def test_wrong_password_exits_3(target, doctor):
     url, _ = target
     error = doctor("analyze", url.replace("//", "//nobody:wrong@"), exit_code=3)["error"]

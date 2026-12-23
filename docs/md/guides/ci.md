@@ -26,6 +26,20 @@ Archive a JSON report as an artifact and compare across runs:
     path: redis-report.json
 ```
 
+## Large databases
+
+By default a run samples 10,000 keys, so on a larger database exit code `0` can mean
+"nothing found in the part I checked". To rule that out, let it read everything and fail
+if it couldn't:
+
+```bash
+redis-doctor analyze "$REDIS_URL" --fail-on critical --require-complete \
+  --sample-size 5000000 --max-scan-seconds 300
+```
+
+Exit code `6` means something wasn't covered. This includes modules skipped because the
+user lacks a permission; leave those out with `--skip`.
+
 ## GitLab CI
 
 ```yaml

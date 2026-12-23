@@ -56,6 +56,8 @@ In the GUI, the category chart shows only categories that have findings (a wall 
   ],
   "suppressed": [],
   "skipped": [],
+  "partial": [],
+  "complete": true,
   "stats": { }
 }
 ```
@@ -95,10 +97,15 @@ acknowledged for a window without breaking a CI gate.
 3 = connection / authentication error
 4 = invalid config / invalid arguments
 5 = internal error
+6 = the run was incomplete (only with --require-complete)
 ```
 
 `--fail-on` accepts `none` (default — always exit 0 on a successful run),
 `warning`, or `critical`. `--no-fail` forces exit 0 regardless of findings.
+
+`--require-complete` returns `6` when a check saw only part of the keys or a module was
+skipped, unless findings already set the exit code to `1` or `2`. In JSON, `complete` is
+then `false`, and `partial` and `skipped` give the reasons.
 
 | `--fail-on` | criticals present | only warnings present | clean |
 |---|---|---|---|

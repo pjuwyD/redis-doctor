@@ -12,6 +12,7 @@ class ExitCode:
     CONNECTION_ERROR = 3
     INVALID_CONFIG = 4
     INTERNAL_ERROR = 5
+    INCOMPLETE = 6
 
 
 class RedisDoctorError(Exception):

@@ -75,8 +75,10 @@
 --prefix-depth N  --prefix-separators &lt;characters&gt;
 --expect-role master|replica         warn if the target has the other role
 --expect-replicas                    warn if a master has no replicas
+--require-complete                   exit 6 if a check could not cover everything
 --fleet &lt;fleet.yml&gt;                  run a fleet of targets (see below)</code></pre>
 <p>Module names for <code>--only</code>/<code>--skip</code>: <code>server</code>, <code>memory</code>, <code>latency</code>, <code>config</code>, <code>persistence</code>, <code>replication</code>, <code>keyspace</code>, <code>ttl</code>, <code>bigkey</code>, <code>types</code>, <code>streams</code>, <code>clients</code>, <code>slowlog</code>, <code>scripting</code>, <code>security</code>. The key-level modules (<code>ttl</code>, <code>bigkey</code>, <code>types</code>, <code>streams</code>) automatically pull in the <code>keyspace</code> sample they depend on.</p>
+<p>On a large database, some checks see only part of the keys. The report lists them under &quot;Only partly checked&quot;, see <a href="../configuration.html#scan-sampling">Scan / sampling</a>.</p>
 <p>The sampling flags override the <code>scan:</code> block in the <a href="../configuration.html#scan-sampling">config file</a>, and the expect flags its <a href="../configuration.html#expectations"><code>expect:</code> block</a>.</p>
 <h2 id="examples">Examples<a class="anchor" href="#examples">#</a></h2>
 <pre><code class="language-bash"># Human-readable report

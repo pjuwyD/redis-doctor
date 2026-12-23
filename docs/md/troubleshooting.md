@@ -36,13 +36,15 @@ services often block `CONFIG` and `ACL`. The rest of the report is still valid, 
 score only covers what was checked. See the
 [permissions a full run needs](safety.md#least-privilege-user).
 
-If you see "MEMORY USAGE skipped" for every key, the user is missing `+memory|usage`.
+If you see "key lookups failed", the user is probably missing `+memory|usage`; the message
+names the command.
 
 ## The key numbers look too low
 
 The keyspace is sampled: 10,000 keys or 30 seconds, whichever comes first. The report shows
 how many keys were scanned and how confident it is. Raise `scan.sample_size` and
-`scan.max_seconds` in the [config file](configuration.md#scan-sampling).
+`scan.max_seconds` in the [config file](configuration.md#scan-sampling). Streams and large
+collections are searched for in all keys.
 
 ## The score is 0 but Redis works fine
 

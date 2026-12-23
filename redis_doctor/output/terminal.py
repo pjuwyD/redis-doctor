@@ -110,6 +110,13 @@ def render(report: Report, console: Console | None = None) -> None:
             f"[dim]Suppressed: {len(report.suppressed)} finding(s) muted (not scored): {ids}[/dim]"
         )
 
+    if report.partial:
+        console.print("[yellow]Only partly checked:[/yellow]")
+        for p in report.partial:
+            console.print(f"- {p.module}: {p.reason}", markup=False)
+        if report.sampled:
+            console.print("[dim]Raise --sample-size and --max-scan-seconds to check more.[/dim]")
+
     if report.skipped:
         console.print("[dim]Skipped:[/dim]")
         for sk in report.skipped:
@@ -151,7 +158,10 @@ def overview_table(ov: dict | None) -> Table | None:
 
     streams = ov.get("streams")
     if streams is not None:
-        table.add_row("Streams", f"{streams['count']:,}  ({streams['total_pending']:,} pending)")
+        note = "" if streams.get("complete", True) else " found, not all keys were searched"
+        table.add_row(
+            "Streams", f"{streams['count']:,}{note}  ({streams['total_pending']:,} pending)"
+        )
 
     scr = ov.get("scripting")
     if scr is not None:

@@ -1,6 +1,6 @@
 """Stream collector (Section 9.7).
 
-Finds stream-type keys in the keyspace sample (capped at 100) and reads
+Takes the streams the keyspace collector found (the 100 longest) and reads
 XLEN / XINFO STREAM / XINFO GROUPS / XINFO CONSUMERS for each.
 """
 
@@ -10,11 +10,10 @@ from typing import TYPE_CHECKING, Any
 
 from ..models.stream import StreamConsumer, StreamGroup, StreamInfo
 from .base import Collector
+from .keyspace import MAX_STREAMS
 
 if TYPE_CHECKING:
     from ..pipeline import RunContext
-
-MAX_STREAMS = 100
 
 
 def _get(d: Any, *names, default=None):
@@ -89,7 +88,9 @@ class StreamCollector(Collector):
             for name in names:
                 ctx.redis.resolve_key(name)
         elif keyspace is not None:
-            names = [k.key for k in keyspace.sample.keys if k.type == "stream"]
+            found = [k for k in keyspace.all_keys if k.type == "stream"]
+            found.sort(key=lambda k: k.element_count or 0, reverse=True)
+            names = [k.key for k in found]
         else:
             return []
 

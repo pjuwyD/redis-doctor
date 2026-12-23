@@ -70,7 +70,7 @@ def test_build_overview_aggregates(ctx):
     ov = _build_overview(ctx, info)
     assert ov["keys"]["total"] == 123
     assert ov["keys"]["by_type"]["string"] == 100
-    assert ov["streams"] == {"count": 1, "total_pending": 7}
+    assert ov["streams"] == {"count": 1, "complete": True, "total_pending": 7}
     assert ov["scripting"]["functions"] == 8
     assert ov["clients"]["total"] == 1 and ov["clients"]["states"]["active"] == 1
     assert ov["server"]["hit_rate"] == 90.0

@@ -75,6 +75,11 @@
   with:
     name: redis-report
     path: redis-report.json</code></pre>
+<h2 id="large-databases">Large databases<a class="anchor" href="#large-databases">#</a></h2>
+<p>By default a run samples 10,000 keys, so on a larger database exit code <code>0</code> can mean &quot;nothing found in the part I checked&quot;. To rule that out, let it read everything and fail if it couldn&#x27;t:</p>
+<pre><code class="language-bash">redis-doctor analyze &quot;$REDIS_URL&quot; --fail-on critical --require-complete \
+  --sample-size 5000000 --max-scan-seconds 300</code></pre>
+<p>Exit code <code>6</code> means something wasn&#x27;t covered. This includes modules skipped because the user lacks a permission; leave those out with <code>--skip</code>.</p>
 <h2 id="gitlab-ci">GitLab CI<a class="anchor" href="#gitlab-ci">#</a></h2>
 <pre><code class="language-yaml">redis-health:
   image: python:3.11-slim

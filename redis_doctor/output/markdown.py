@@ -78,6 +78,12 @@ def render_markdown(report: Report) -> str:
                 out.extend(f"- {x}" for x in f.suggested_fixes)
                 out.append("")
 
+    if report.partial:
+        out.append("## Only partly checked")
+        out.append("")
+        out.extend(f"- **{p.module}**: {p.reason}" for p in report.partial)
+        out.append("")
+
     if report.skipped:
         out.append("## Skipped modules")
         out.append("")

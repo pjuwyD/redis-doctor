@@ -26,6 +26,7 @@ In addition to the [connection flags](index.md#connection-flags):
 --prefix-depth N  --prefix-separators <characters>
 --expect-role master|replica         warn if the target has the other role
 --expect-replicas                    warn if a master has no replicas
+--require-complete                   exit 6 if a check could not cover everything
 --fleet <fleet.yml>                  run a fleet of targets (see below)
 ```
 
@@ -33,6 +34,9 @@ Module names for `--only`/`--skip`: `server`, `memory`, `latency`, `config`,
 `persistence`, `replication`, `keyspace`, `ttl`, `bigkey`, `types`, `streams`,
 `clients`, `slowlog`, `scripting`, `security`. The key-level modules (`ttl`, `bigkey`, `types`,
 `streams`) automatically pull in the `keyspace` sample they depend on.
+
+On a large database, some checks see only part of the keys. The report lists them under
+"Only partly checked", see [Scan / sampling](../configuration.md#scan-sampling).
 
 The sampling flags override the `scan:` block in the
 [config file](../configuration.md#scan-sampling), and the expect flags its

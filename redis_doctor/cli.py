@@ -128,8 +128,19 @@ def _check_fail_on(fail_on: str) -> None:
         raise ConfigError(f"invalid --fail-on value: {fail_on!r}")
 
 
-def compute_exit_code(report: Report, fail_on: str, no_fail: bool) -> int:
-    """Map findings to the exit-code contract (Section 7.4)."""
+def compute_exit_code(
+    report: Report, fail_on: str, no_fail: bool, require_complete: bool = False
+) -> int:
+    """Map findings to the exit-code contract (Section 7.4). Findings win over gaps."""
+    code = _findings_exit_code(report, fail_on, no_fail)
+    if code == ExitCode.SUCCESS and require_complete and not no_fail and not report.complete:
+        gaps = "; ".join(f"{g.module}: {g.reason}" for g in [*report.partial, *report.skipped])
+        err_console.print(f"incomplete ({report.target}): {gaps}", markup=False, soft_wrap=True)
+        return ExitCode.INCOMPLETE
+    return code
+
+
+def _findings_exit_code(report: Report, fail_on: str, no_fail: bool) -> int:
     if no_fail or fail_on == "none":
         return ExitCode.SUCCESS
     _check_fail_on(fail_on)
@@ -187,6 +198,7 @@ def run_and_emit(
     disable_dependencies: bool = False,
     expect_role: str | None = None,
     expect_replicas: bool = False,
+    require_complete: bool = False,
 ) -> int:
     """Shared body for analysis subcommands: connect, run pipeline, emit, exit code."""
     cfg = load_config(config)
@@ -223,7 +235,7 @@ def run_and_emit(
         )
 
     emit_report(report, resolved_fmt, output)
-    return compute_exit_code(report, resolved_fail_on, no_fail)
+    return compute_exit_code(report, resolved_fail_on, no_fail, require_complete)
 
 
 # --- analyze --------------------------------------------------------------
@@ -268,6 +280,9 @@ def analyze(
     expect_replicas: bool = typer.Option(
         False, "--expect-replicas", help="warn if a master has no replicas"
     ),
+    require_complete: bool = typer.Option(
+        False, "--require-complete", help="exit 6 if a check could not cover everything"
+    ),
     fleet: str | None = typer.Option(None, "--fleet", help="fleet YAML of targets"),
 ) -> None:
     """Full diagnostic run (the primary command)."""
@@ -306,6 +321,7 @@ def analyze(
                 scan_overrides=scan_overrides,
                 timeouts=(socket_timeout, connect_timeout),
                 expect=(expect_role, expect_replicas),
+                require_complete=require_complete,
             )
         return run_and_emit(
             conn=conn,
@@ -319,6 +335,7 @@ def analyze(
             scan_overrides=scan_overrides,
             expect_role=expect_role,
             expect_replicas=expect_replicas,
+            require_complete=require_complete,
         )
 
     _run(body)
@@ -368,6 +385,7 @@ def _run_fleet(
     scan_overrides: dict,
     timeouts: tuple[float | None, float | None],
     expect: tuple[str | None, bool],
+    require_complete: bool = False,
 ) -> int:
     """Run all targets in a fleet file sequentially and emit the combined result.
 
@@ -399,11 +417,16 @@ def _run_fleet(
             results.append((name, redact_url(url), None, str(e)))
 
     _emit_fleet(results, fmt, output)
-    if no_fail or resolved_fail_on == "none":
+    if no_fail or (resolved_fail_on == "none" and not require_complete):
         return ExitCode.SUCCESS
     if any(report is None for _, _, report, _ in results):
         return ExitCode.CONNECTION_ERROR
-    return max(compute_exit_code(report, resolved_fail_on, no_fail) for _, _, report, _ in results)
+    codes = {
+        compute_exit_code(report, resolved_fail_on, no_fail, require_complete)
+        for _, _, report, _ in results
+    }
+    findings_code = max(codes - {ExitCode.INCOMPLETE}, default=ExitCode.SUCCESS)
+    return findings_code or max(codes)
 
 
 def _emit_fleet(results: list[tuple], fmt: str | None, output: str | None) -> None:

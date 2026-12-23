@@ -92,6 +92,8 @@
   ],
   &quot;suppressed&quot;: [],
   &quot;skipped&quot;: [],
+  &quot;partial&quot;: [],
+  &quot;complete&quot;: true,
   &quot;stats&quot;: { }
 }</code></pre>
 <p>Every finding carries: <code>id</code>, <code>severity</code>, <code>category</code>, <code>confidence</code>, <code>title</code>, <code>explanation</code>, <code>evidence</code>, <code>suggested_checks</code>, <code>suggested_fixes</code>, and <code>affected</code>. See the <a href="findings-catalog.html">Findings catalog</a>.</p>
@@ -111,8 +113,10 @@ clamp to [0, 100]</code></pre>
 2 = findings at/above the critical threshold were present
 3 = connection / authentication error
 4 = invalid config / invalid arguments
-5 = internal error</code></pre>
+5 = internal error
+6 = the run was incomplete (only with --require-complete)</code></pre>
 <p><code>--fail-on</code> accepts <code>none</code> (default — always exit 0 on a successful run), <code>warning</code>, or <code>critical</code>. <code>--no-fail</code> forces exit 0 regardless of findings.</p>
+<p><code>--require-complete</code> returns <code>6</code> when a check saw only part of the keys or a module was skipped, unless findings already set the exit code to <code>1</code> or <code>2</code>. In JSON, <code>complete</code> is then <code>false</code>, and <code>partial</code> and <code>skipped</code> give the reasons.</p>
 <div class="table-wrap"><table><thead><tr><th><code>--fail-on</code></th><th>criticals present</th><th>only warnings present</th><th>clean</th></tr></thead><tbody><tr><td><code>none</code></td><td>0</td><td>0</td><td>0</td></tr><tr><td><code>warning</code></td><td>2</td><td>1</td><td>0</td></tr><tr><td><code>critical</code></td><td>2</td><td>0</td><td>0</td></tr></tbody></table></div>
 <p>This is the contract CI relies on — see <a href="guides/ci.html">CI integration</a>.</p>
 <p>A <a href="commands/analyze.html#fleet-mode">fleet run</a> exits with the worst result of its targets. With <code>--fail-on</code> set, a target that can&#x27;t be reached makes it <code>3</code>.</p>

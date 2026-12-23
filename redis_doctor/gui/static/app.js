@@ -187,7 +187,8 @@ function renderOverview(report) {
     t.push(tile("Commands per second", compact(s.ops_per_sec), "when the report ran"));
     if (s.hit_rate != null) t.push(tile("Hit rate", s.hit_rate + "%", "lookups that found their key"));
   }
-  if (streams?.count) t.push(tile("Streams", compact(streams.count), `${plural(streams.total_pending, "message")} pending`));
+  if (streams?.count || streams?.complete === false)
+    t.push(tile("Streams", compact(streams.count), streams.complete === false ? "found so far, not all keys were searched" : `${plural(streams.total_pending, "message")} pending`));
   if (scripting && (scripting.cached_scripts || scripting.functions))
     t.push(tile("Cached scripts", compact(scripting.cached_scripts), `${plural(scripting.functions, "function")} registered`));
 
@@ -299,6 +300,7 @@ function renderFindings() {
   if (!shown.length) box.innerHTML = `<div class="card empty">${report.findings.length ? "None at this severity." : "Nothing to report."}</div>`;
   const notes = [];
   if (report.suppressed?.length) notes.push(`${report.suppressed.length} muted and not scored: ${report.suppressed.map((f) => f.id).join(", ")}.`);
+  for (const p of report.partial || []) notes.push(`Partly checked, ${p.module}: ${p.reason}`);
   for (const s of report.skipped || []) notes.push(`Skipped ${s.module}: ${s.reason}`);
   $("#skipped").innerHTML = notes.map((n) => `<p class="note">${esc(n)}</p>`).join("");
 }

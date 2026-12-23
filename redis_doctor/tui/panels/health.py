@@ -31,4 +31,6 @@ def render(report: Report, severity_filter: Severity | None, expanded: bool) -> 
     if table is not None:
         parts.append(Rule(style="dim"))
         parts.append(table)
+    for p in report.partial:
+        parts.append(Text(f"Partly checked, {p.module}: {p.reason}", style="yellow"))
     return build_panel(report, "Health", None, severity_filter, expanded, header=Group(*parts))

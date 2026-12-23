@@ -56,7 +56,11 @@ key-level analyzers. It:
   via pipelined batches;
 - records `KeySample.complete` and a confidence level (`high` if ≥50% of DBSIZE or
   the DB is small, `medium` if 5–50%, `low` if <5%);
-- groups keys into prefixes by `prefix_depth`/`prefix_separators`.
+- groups keys into prefixes by `prefix_depth`/`prefix_separators`;
+- if the sample is incomplete, goes through every stream and collection with `SCAN` +
+  `TYPE`, within the same time limit, and keeps the large ones and the 100 longest streams
+  in `KeyspaceData.found`. Checks on single keys use `all_keys`; shares and ratios use only
+  the sample.
 
 Because the sample already carries type/TTL/memory/element-count, the `ttl`,
 `bigkey`, and `types` analyzers need **no** extra Redis reads — they are

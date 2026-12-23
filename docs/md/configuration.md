@@ -122,6 +122,14 @@ A ready-to-edit copy ships as `redis-doctor.example.yml`.
 The keyspace is **never fully scanned by default**. Sampling stops as soon as any
 limit is hit (`sample_size` reached or `max_seconds` elapsed). The report always
 states how many keys were scanned, the estimated total, and a confidence level.
+
+Streams and large collections (hashes, lists, sets and sorted sets) are different: one
+huge key would rarely be in the sample. If the sample is incomplete, `analyze` goes
+through all of them, within the same `max_seconds`. Large strings outside the sample are
+still missed.
+
+The report lists every check that didn't cover all keys. To make a CI job fail in that
+case, use [`--require-complete`](guides/ci.md#large-databases).
 See the [keyspace sampler internals](developer/collectors.md#keyspace-sampler).
 
 [`scan-keys`](commands/scan-keys.md) takes these as flags: `--sample-size`,

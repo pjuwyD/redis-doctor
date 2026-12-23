@@ -31,8 +31,8 @@ from .analyzers.type_rules import TypeAnalyzer
 from .collectors.base import Collector
 from .collectors.clients import ClientCollector
 from .collectors.config_values import ConfigValuesCollector
-from .collectors.info import InfoCollector
-from .collectors.keyspace import KeyspaceCollector
+from .collectors.info import InfoCollector, build_server_info
+from .collectors.keyspace import MAX_STREAMS, KeyspaceCollector
 from .collectors.latency import LatencyCollector
 from .collectors.memory import MemoryCollector
 from .collectors.persistence import PersistenceCollector
@@ -62,9 +62,12 @@ class RunContext:
     raw_info: dict[str, Any] = field(default_factory=dict)
     sampled: bool = False
     rules: RuleEngine | None = None
+    modules: set[str] = field(default_factory=set)
+    failed: bool = False  # something was skipped that a complete run would have read
 
-    def skip(self, module: str, reason: str) -> None:
+    def skip(self, module: str, reason: str, expected: bool = False) -> None:
         self.skipped.append(SkippedModule(module=module, reason=reason))
+        self.failed = self.failed or not expected
 
     def limits(self, rule_id: str) -> Thresholds:
         """Thresholds for one rule, including its own overrides."""
@@ -153,6 +156,7 @@ def run_pipeline(
     ctx = RunContext(redis=redis, config=config, options=options or {}, rules=engine)
 
     specs = _filter_modules(_registry(), only, skip, disable_dependencies)
+    ctx.modules = {s.name for s in specs}
 
     # Collect phase: store each collector's result under its module name.
     for spec in specs:
@@ -176,7 +180,8 @@ def run_pipeline(
     target = redis.target.redacted_url()
     findings, suppressed = _apply_suppressions(findings, target, suppressions)
 
-    server: ServerInfo = ctx.collected.get("info") or ServerInfo()
+    requested = {s.name for s in _filter_modules(specs, only, skip, disable_dependencies=True)}
+    partial = _partial_checks(ctx, requested)
     duration = time.monotonic() - start
 
     return Report(
@@ -188,12 +193,52 @@ def run_pipeline(
         health_score=health_score(findings),
         category_scores=category_scores(findings),
         summary=_summarize(findings),
-        server=server,
+        server=_server_info(ctx),
         findings=findings,
         suppressed=suppressed,
         skipped=ctx.skipped,
+        partial=partial,
+        complete=not partial and not ctx.failed,
         stats=_build_stats(ctx),
     )
+
+
+def _server_info(ctx: RunContext) -> ServerInfo:
+    """The report header needs this even when the server module did not run."""
+    if "info" not in ctx.collected:
+        try:
+            return build_server_info(ctx.info_fields())
+        except Exception:
+            return ServerInfo()
+    return ctx.collected["info"] or ServerInfo()
+
+
+def _partial_checks(ctx: RunContext, requested: set[str]) -> list[SkippedModule]:
+    """The requested modules that saw only part of their keys, and why."""
+    data = ctx.collected.get("keyspace")
+    if data is None:
+        return []
+    out: list[SkippedModule] = []
+    sample = data.sample
+    if not sample.complete:
+        seen = f"checked {sample.scanned:,} of about {data.dbsize:,} keys"
+        for name in ("keyspace", "ttl", "types"):
+            if name in requested:
+                out.append(SkippedModule(module=name, reason=seen))
+        if "bigkey" in requested:
+            rest = (
+                f"not every {', '.join(data.unsearched)}"
+                if data.unsearched
+                else "and every collection, so a large string may be missing"
+            )
+            out.append(SkippedModule(module="bigkey", reason=f"{seen}, {rest}"))
+    if "streams" in requested and not ctx.options.get("stream_names"):
+        if "stream" in data.unsearched:
+            out.append(SkippedModule(module="streams", reason="not all keys were searched"))
+        elif data.stream_count > MAX_STREAMS:
+            reason = f"inspected the {MAX_STREAMS} longest of {data.stream_count:,} streams"
+            out.append(SkippedModule(module="streams", reason=reason))
+    return out
 
 
 def _apply_suppressions(
@@ -233,6 +278,7 @@ def build_report(
         server=server or ServerInfo(),
         findings=findings,
         skipped=skipped or [],
+        complete=not skipped,
         stats=stats or {},
     )
 
@@ -289,7 +335,9 @@ def _build_stats(ctx: RunContext) -> dict[str, Any]:
                     "memory": ki.memory_bytes,
                     "size": ki.element_count,
                 }
-                for ki in sorted(s.keys, key=lambda k: k.memory_bytes or 0, reverse=True)[:500]
+                for ki in sorted(
+                    keyspace.all_keys, key=lambda k: k.memory_bytes or 0, reverse=True
+                )[:500]
             ],
         }
 
@@ -454,7 +502,8 @@ def _build_overview(ctx: RunContext, info: ServerInfo | None) -> dict[str, Any]:
     streams = ctx.collected.get("streams")
     if streams is not None:
         ov["streams"] = {
-            "count": len(streams),
+            "count": max(len(streams), keyspace.stream_count if keyspace else 0),
+            "complete": not keyspace or "stream" not in keyspace.unsearched,
             "total_pending": sum(g.pending for st in streams for g in st.groups),
         }
 

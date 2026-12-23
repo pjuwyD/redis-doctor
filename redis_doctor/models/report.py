@@ -35,4 +35,7 @@ class Report(BaseModel):
     findings: list[Finding] = Field(default_factory=list)
     suppressed: list[Finding] = Field(default_factory=list)
     skipped: list[SkippedModule] = Field(default_factory=list)
+    # Modules that ran, but did not see every key they are about.
+    partial: list[SkippedModule] = Field(default_factory=list)
+    complete: bool = True  # nothing partial, and no module skipped
     stats: dict[str, Any] = Field(default_factory=dict)

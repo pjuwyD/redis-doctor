@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..collectors.keyspace import tokenize_prefix
+from ..collectors.keyspace import UNTRIMMED_MIN_ELEMENTS, tokenize_prefix
 from ..models.finding import Category, Finding, Severity
 from .base import Analyzer
 
@@ -13,7 +13,6 @@ if TYPE_CHECKING:
 
 _COLLECTION_TYPES = {"list", "zset", "stream"}
 MIXED_SECONDARY_SHARE = 0.1
-UNTRIMMED_MIN_ELEMENTS = 1000
 MIN_PREFIX_KEYS = 5
 
 
@@ -69,7 +68,7 @@ class TypeAnalyzer(Analyzer):
 
         untrimmed = [
             ki.key
-            for ki in keys
+            for ki in data.all_keys
             if ki.type in _COLLECTION_TYPES
             and ki.ttl_seconds == -1
             and (ki.element_count or 0) >= UNTRIMMED_MIN_ELEMENTS

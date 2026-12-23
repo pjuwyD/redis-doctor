@@ -1,4 +1,4 @@
-"""Big key detection (Section 9.5). Reads the keyspace sample."""
+"""Big key detection (Section 9.5). Reads the sample and the collections found outside it."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ class BigKeyAnalyzer(Analyzer):
 
     def analyze(self, ctx: RunContext) -> list[Finding]:
         data = ctx.collected.get("keyspace")
-        if data is None or not data.sample.keys:
+        if data is None or not data.all_keys:
             return []
 
         big_bytes = int(ctx.limits("bigkey.big_memory").big_key_mb * 1024 * 1024)
@@ -36,7 +36,7 @@ class BigKeyAnalyzer(Analyzer):
         findings: list[Finding] = []
         # Largest keys first so the cap keeps the worst offenders.
         keys = sorted(
-            data.sample.keys,
+            data.all_keys,
             key=lambda k: (k.memory_bytes or 0, k.element_count or 0),
             reverse=True,
         )
