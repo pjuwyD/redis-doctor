@@ -172,3 +172,26 @@ def test_server_name_and_version(target, doctor):
     assert server["server_name"] == (own[0] if own else "Redis")
     assert info[f"{server['server_name'].lower()}_version"].endswith(server["server_version"])
     assert server["server_version"][0].isdigit()
+
+
+def test_slowlog_limit(target, doctor):
+    url, client = target
+    before = client.config_get("slowlog*")
+    limit = next(name for name in before if name[-7:] in ("max-len", "max_len"))
+    slower_than = next(name for name in before if name.endswith("than"))
+    client.config_set(limit, 5)
+    client.config_set(slower_than, 0)
+    try:
+        # New connections, so that every Dragonfly thread gets some of the commands.
+        for _ in range(60):
+            with redis.Redis.from_url(url) as other:
+                for _ in range(5):
+                    other.ping()
+        length = client.slowlog_len()
+        findings = doctor("analyze", url)["findings"]
+    finally:
+        for name, value in before.items():
+            client.config_set(name, value)
+    [finding] = [f for f in findings if f["id"] == "slowlog.length_near_max"]
+    threads = client.info("server").get("thread_count", 1)
+    assert finding["evidence"]["capacity"] == length == 5 * threads

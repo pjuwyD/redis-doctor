@@ -24,6 +24,15 @@ def _pattern(entry) -> str:
     return entry.command
 
 
+def _slowlogs(ctx: RunContext) -> int:
+    """Dragonfly keeps one slowlog per thread, each with its own limit."""
+    try:
+        fields = ctx.info_fields()
+        return int(fields["thread_count"]) if "dragonfly_version" in fields else 1
+    except Exception:  # INFO may be forbidden for this user
+        return 1
+
+
 class SlowlogAnalyzer(Analyzer):
     name = "slowlog"
 
@@ -93,18 +102,23 @@ class SlowlogAnalyzer(Analyzer):
             max_len = int(values.get("slowlog-max-len", 128))
         except (ValueError, TypeError):
             max_len = 128
-        if max_len > 0 and length >= NEAR_MAX_SHARE * max_len:
+        capacity = max_len * _slowlogs(ctx)
+        if capacity > 0 and length >= NEAR_MAX_SHARE * capacity:
             findings.append(
                 Finding(
                     id="slowlog.length_near_max",
                     severity=Severity.WARNING,
                     category=Category.SLOWLOG,
-                    title=f"Slowlog is near its capacity ({length}/{max_len})",
+                    title=f"Slowlog is near its capacity ({length}/{capacity})",
                     explanation=(
                         "A full slowlog means older slow entries are being discarded, "
                         "so you may be missing slow commands."
                     ),
-                    evidence={"length": length, "slowlog_max_len": max_len},
+                    evidence={
+                        "length": length,
+                        "capacity": capacity,
+                        "slowlog_max_len": max_len,
+                    },
                     suggested_checks=["redis-cli SLOWLOG LEN"],
                     suggested_fixes=[
                         "Increase slowlog-max-len",

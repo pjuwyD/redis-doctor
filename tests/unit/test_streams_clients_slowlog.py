@@ -106,6 +106,36 @@ def test_slowlog_length_near_max(ctx):
     assert "slowlog.length_near_max" in f
 
 
+@pytest.mark.parametrize(
+    ("length", "info", "capacity"),
+    [
+        (20, {"dragonfly_version": "df-v1.39.0", "thread_count": "14"}, None),
+        (280, {"dragonfly_version": "df-v1.39.0", "thread_count": "14"}, 280),
+        (20, {"dragonfly_version": "df-v1.39.0"}, 20),
+        (20, {"redis_version": "7.4.7", "thread_count": "14"}, 20),
+    ],
+)
+def test_slowlog_limit_is_per_thread_on_dragonfly(ctx, length, info, capacity):
+    entries = [SlowlogEntry(id=1, duration_us=1, command="GET", args=["k"])]
+    ctx.raw_info = info
+    ctx.collected["slowlog"] = {"length": length, "entries": entries}
+    ctx.collected["config_values"] = {"slowlog-max-len": "20"}
+    f = _ids(SlowlogAnalyzer().analyze(ctx))
+    assert ("slowlog.length_near_max" in f) == (capacity is not None)
+    if capacity:
+        assert f["slowlog.length_near_max"].evidence["capacity"] == capacity
+
+
+def test_slowlog_is_checked_when_info_is_forbidden(ctx, monkeypatch):
+    def forbidden():
+        raise PermissionError("NOPERM")
+
+    monkeypatch.setattr(ctx, "info_fields", forbidden)
+    entries = [SlowlogEntry(id=1, duration_us=1, command="KEYS", args=["*"])]
+    ctx.collected["slowlog"] = {"length": 1, "entries": entries}
+    assert "slowlog.dangerous_command" in _ids(SlowlogAnalyzer().analyze(ctx))
+
+
 def test_slowlog_secret_redaction():
     assert redact_args("AUTH", ["supersecretpassword"]) == ["***"]
     long_token = "a" * 40

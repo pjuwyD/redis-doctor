@@ -90,7 +90,7 @@ numbers are fixed.
 |---|---|---|
 | `slowlog.dangerous_command` | critical | `KEYS`, `SORT`, `SMEMBERS`, `HGETALL`, full `LRANGE` or `FLUSHALL`/`FLUSHDB` in the slowlog |
 | `slowlog.repeated_slow_command` | warning | same command pattern at least 5 times |
-| `slowlog.length_near_max` | warning | slowlog at least 90% full |
+| `slowlog.length_near_max` | warning | slowlog at least 90% full (on Dragonfly the limit is per thread) |
 
 ## scripting
 
