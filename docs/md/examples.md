@@ -136,7 +136,7 @@ redis-doctor analyze redis://localhost:6379 --format json --only server,memory
 ```json
 {
   "target": "redis://localhost:6379/0",
-  "redis_doctor_version": "1.2.1",
+  "redis_doctor_version": "1.3.0",
   "health_score": 95,
   "category_scores": { "server": 100, "memory": 95, "...": 100 },
   "summary": { "critical": 0, "warning": 1, "info": 1 },
