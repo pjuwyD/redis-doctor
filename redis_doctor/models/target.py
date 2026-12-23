@@ -38,8 +38,8 @@ class RedisTarget(BaseModel):
         auth = ""
         if self.username or self.has_password:
             user = self.username or ""
-            secret = "***" if self.has_password else ""
-            auth = f"{user}:{secret}@" if secret else f"{user}@"
+            mask = ":***" if self.has_password else ""
+            auth = f"{user}{mask}@"
         return f"{scheme}://{auth}{self.host}:{self.port}/{self.db}"
 
     def __str__(self) -> str:
