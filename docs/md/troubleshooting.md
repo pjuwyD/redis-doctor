@@ -48,9 +48,10 @@ collections are searched for in all keys.
 
 ## The score is 0 but Redis works fine
 
-Each critical finding costs 15 points and each warning 5, so a handful is enough. Go by the
-findings, not the number. [Mute](commands/suppress.md) the ones you accept for now, or turn
-a rule off for good in the [config file](configuration.md#rules-enable-disable-override).
+Each kind of critical finding costs 15 points and each kind of warning 5, so 100 points can
+go quickly. Go by the findings, not the number. [Mute](commands/suppress.md) the ones you
+accept for now, or turn a rule off for good in the
+[config file](configuration.md#rules-enable-disable-override).
 
 ## High fragmentation on a small instance
 

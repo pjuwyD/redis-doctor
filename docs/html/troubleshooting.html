@@ -75,7 +75,7 @@
 <h2 id="the-key-numbers-look-too-low">The key numbers look too low<a class="anchor" href="#the-key-numbers-look-too-low">#</a></h2>
 <p>The keyspace is sampled: 10,000 keys or 30 seconds, whichever comes first. The report shows how many keys were scanned and how confident it is. Raise <code>scan.sample_size</code> and <code>scan.max_seconds</code> in the <a href="configuration.html#scan-sampling">config file</a>. Streams and large collections are searched for in all keys.</p>
 <h2 id="the-score-is-0-but-redis-works-fine">The score is 0 but Redis works fine<a class="anchor" href="#the-score-is-0-but-redis-works-fine">#</a></h2>
-<p>Each critical finding costs 15 points and each warning 5, so a handful is enough. Go by the findings, not the number. <a href="commands/suppress.html">Mute</a> the ones you accept for now, or turn a rule off for good in the <a href="configuration.html#rules-enable-disable-override">config file</a>.</p>
+<p>Each kind of critical finding costs 15 points and each kind of warning 5, so 100 points can go quickly. Go by the findings, not the number. <a href="commands/suppress.html">Mute</a> the ones you accept for now, or turn a rule off for good in the <a href="configuration.html#rules-enable-disable-override">config file</a>.</p>
 <h2 id="high-fragmentation-on-a-small-instance">High fragmentation on a small instance<a class="anchor" href="#high-fragmentation-on-a-small-instance">#</a></h2>
 <p><code>memory.high_fragmentation</code> compares resident memory with used memory. With only a few megabytes of data, the server&#x27;s own memory dominates and the ratio is always high. It is safe to ignore there.</p>
 <h2 id="pdf-export-fails">PDF export fails<a class="anchor" href="#pdf-export-fails">#</a></h2>

@@ -73,8 +73,8 @@ assemble a report with `build_report()`, because they connect differently
 ## Scoring
 
 `scoring.py` implements the score: start at 100, −15 per critical, −5 per warning,
-0 per info, clamped to `[0, 100]`. The same formula per category yields
-`category_scores`. See [Output & exit codes](../output-and-exit-codes.md#health-score).
+0 per info, clamped to `[0, 100]`. Findings with the same ID count once, at their worst
+severity. The same formula per category yields `category_scores`. See [Output & exit codes](../output-and-exit-codes.md#health-score).
 
 ## Project layout
 

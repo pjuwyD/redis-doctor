@@ -16,10 +16,11 @@ _PENALTY = {
 
 
 def _score(findings: list[Finding]) -> int:
-    score = 100
+    # One problem on many keys or streams counts once, at its worst severity.
+    penalties: dict[str, int] = {}
     for f in findings:
-        score -= _PENALTY[f.severity]
-    return max(0, min(100, score))
+        penalties[f.id] = max(penalties.get(f.id, 0), _PENALTY[f.severity])
+    return max(0, 100 - sum(penalties.values()))
 
 
 def health_score(findings: list[Finding]) -> int:

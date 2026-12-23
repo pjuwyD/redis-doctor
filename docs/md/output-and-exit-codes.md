@@ -72,11 +72,15 @@ A secondary summary of the findings (the findings themselves are the product):
 
 ```text
 start at 100
-each critical finding: -15
-each warning finding:  -5
-each info finding:      0
+each kind of critical finding: -15
+each kind of warning finding:  -5
+each kind of info finding:      0
 clamp to [0, 100]
 ```
+
+A kind is a finding ID. The same warning on ten streams costs 5 points, not 50. If the
+findings with one ID differ in severity, the worst one counts. Up to version 1.2.1 every
+finding counted separately, so scores from older reports can be lower.
 
 The same formula is applied per category to produce `category_scores`; a category
 with no findings scores 100.

@@ -100,10 +100,11 @@
 <h2 id="health-score">Health score<a class="anchor" href="#health-score">#</a></h2>
 <p>A secondary summary of the findings (the findings themselves are the product):</p>
 <pre><code class="language-text">start at 100
-each critical finding: -15
-each warning finding:  -5
-each info finding:      0
+each kind of critical finding: -15
+each kind of warning finding:  -5
+each kind of info finding:      0
 clamp to [0, 100]</code></pre>
+<p>A kind is a finding ID. The same warning on ten streams costs 5 points, not 50. If the findings with one ID differ in severity, the worst one counts. Up to version 1.2.1 every finding counted separately, so scores from older reports can be lower.</p>
 <p>The same formula is applied per category to produce <code>category_scores</code>; a category with no findings scores 100.</p>
 <h2 id="suppressed-findings">Suppressed findings<a class="anchor" href="#suppressed-findings">#</a></h2>
 <p>Findings muted with <a href="commands/suppress.html"><code>suppress</code></a> are removed from <code>findings</code> and listed under <code>suppressed</code> in the report. They do <strong>not</strong> count toward the health score, the severity summary, or the exit code, so a known issue can be acknowledged for a window without breaking a CI gate.</p>
