@@ -44,4 +44,28 @@ jobs:
         run: ruff check .
 
       - name: Test
-        run: pytest -m "not integration" -q
+        run: pytest -q
+
+  integration:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { python-version: "3.11", redis-py: "redis==5.0.0" } # the oldest supported
+          - { python-version: "3.14", redis-py: "redis" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install project
+        run: pip install -e ".[dev]" "${{ matrix.redis-py }}"
+
+      - name: Test against real servers
+        run: pytest tests/integration -m integration -v --durations=5

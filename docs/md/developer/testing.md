@@ -10,11 +10,29 @@ ruff format --check redis_doctor tests
 ## Layout
 
 - `tests/unit/` — fast tests using **fakeredis** and synthetic data.
-- `tests/integration/` — tests that need a real Redis (skipped gracefully when
-  none is reachable).
-- `tests/conftest.py` — fixtures: `fake_redis`, `safe_fake` (a `SafeRedis` over
-  fakeredis), and `real_redis_url` (skips if `REDIS_DOCTOR_TEST_URL`, default
-  `redis://redis:6379`, is unreachable).
+- `tests/integration/` — tests against real servers in Docker. A plain `pytest` leaves
+  them out.
+- `tests/conftest.py` — fixtures: `fake_redis` and `safe_fake` (a `SafeRedis` over
+  fakeredis).
+
+## Integration tests
+
+```bash
+pytest -m integration                 # everything
+pytest -m integration -k dragonfly    # one kind of server
+```
+
+They need Docker, start their own containers on random local ports, and remove them
+afterwards. CI runs them on every push, with the oldest supported redis-py and the newest.
+
+- `test_servers.py` runs every command on Redis 6.2, 7 and 8, Valkey 8 and Dragonfly. It
+  also checks that an analysis leaves the data and settings unchanged and uses no write
+  command.
+- `test_topologies.py` builds a master with a replica, a Sentinel setup, and a cluster
+  with and without TLS, then breaks each one and expects the matching finding.
+
+Images are listed in `servers.py`. Their tags follow new releases, so a new server version
+can fail CI without a change here.
 
 ## How analyzers are tested
 

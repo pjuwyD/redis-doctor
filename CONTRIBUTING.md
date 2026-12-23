@@ -22,7 +22,14 @@ ruff check .
 ruff format --check redis_doctor tests
 ```
 
-The tests use a fake Redis, so no server is needed. The two PDF tests also need
+These tests use a fake Redis, so no server is needed. If you have Docker, also run the
+ones that start real servers (Redis 6.2, 7 and 8, Valkey, Dragonfly):
+
+```bash
+pytest -m integration
+```
+
+The two PDF tests need
 [Pango](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#installation) and
 fail without it. CI runs everything on Python 3.11 to 3.14.
 
