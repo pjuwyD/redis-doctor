@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import ssl
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import ParseResult, parse_qs, unquote, urlparse
 
 import redis
 
@@ -24,18 +24,38 @@ _CERT_HINT = (
 )
 
 _URL_PASSWORD = re.compile(r"(://[^:@/]*:).*@")
+_URL_NO_HOST = re.compile(r"(://[^:@/\[]*:)(?!\d*(?:[/?#]|$))[^@]*$")  # user:password only
+_URL_SECRET_PARAM = re.compile(r"([?&][^=&#]*(?:pass|pwd|auth|secret|token)[^=&#]*=)[^&#]*", re.I)
+_ENCODE_HINT = "Write special characters in the password as %XX, for example / as %2F and # as %23."
 
 
 def redact_url(url: str) -> str:
     """Mask the password in a raw URL, keeping the rest exactly as written."""
-    return _URL_PASSWORD.sub(r"\1***@", url)
+    url = _URL_SECRET_PARAM.sub(r"\1***", url)
+    url = _URL_PASSWORD.sub(r"\1***@", url)
+    return _URL_NO_HOST.sub(r"\1***", url)
+
+
+def _split_url(url: str) -> ParseResult:
+    """urlparse, refusing URLs where part of the password would be taken for something else.
+
+    The errors never quote the URL, any part of it can be a piece of the password.
+    """
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        raise RDConnectionError(f"Invalid target URL. {_ENCODE_HINT}") from None
+    before_value = parsed.query.split("=")[0]
+    if parsed.scheme.lower() != "unix" and "@" in parsed.path + parsed.fragment + before_value:
+        raise RDConnectionError(f"Invalid target URL. {_ENCODE_HINT}")
+    return parsed
 
 
 def _as_int(text: str, what: str) -> int:
     try:
         return int(text)
-    except ValueError as e:
-        raise RDConnectionError(f"Invalid {what} in target URL: {text!r}") from e
+    except ValueError:
+        raise RDConnectionError(f"Invalid {what} in target URL, it must be a number") from None
 
 
 def parse_target(
@@ -72,7 +92,7 @@ def parse_target(
     if url:
         if "://" not in url:
             url = f"redis://{url}"  # bare host:port
-        parsed = urlparse(url)
+        parsed = _split_url(url)
         scheme = parsed.scheme.lower()
         query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
         if scheme == "unix":
@@ -83,8 +103,10 @@ def parse_target(
                 t.host = parsed.hostname
             try:
                 url_port = parsed.port
-            except ValueError as e:
-                raise RDConnectionError(f"Invalid port in target URL: {e}") from e
+            except ValueError:
+                raise RDConnectionError(
+                    "Invalid port in target URL, it must be a number up to 65535"
+                ) from None
             if url_port:
                 t.port = url_port
             if parsed.username:
