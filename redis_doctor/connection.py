@@ -167,6 +167,10 @@ _NORMALIZERS = {
 }
 
 
+_NOT_UTF8 = re.compile("[\udc80-\udcff]")
+_ESCAPED_BYTE = re.compile(r"\\x([89a-f][0-9a-f])")
+
+
 class SafeRedis:
     """A redis-py client that refuses unsafe commands.
 
@@ -186,12 +190,42 @@ class SafeRedis:
         self.target = target
         self.allow_write = allow_write
         self.allow_expensive = allow_expensive
+        # Escaped text -> original bytes, so a key can be queried by the name we show.
+        self._originals: dict[str, bytes] = {}
+
+    def _readable(self, value):
+        """Replace bytes that are not UTF-8 with \\xNN and remember the original."""
+        if isinstance(value, str):
+            if value.isascii() or not _NOT_UTF8.search(value):
+                return value
+            raw = value.encode("utf-8", "surrogateescape")
+            text = raw.decode("utf-8", "backslashreplace")
+            self._originals[text] = raw
+            return text
+        if isinstance(value, dict):
+            return {self._readable(k): self._readable(v) for k, v in value.items()}
+        if isinstance(value, (list, tuple, set)):
+            return type(value)(self._readable(v) for v in value)
+        return value
+
+    def _raw_args(self, args) -> list:
+        return [self._originals.get(a, a) if isinstance(a, str) else a for a in args]
+
+    def resolve_key(self, name: str) -> None:
+        """Let a key typed or clicked by its escaped name be found on this connection."""
+        if name in self._originals or not _ESCAPED_BYTE.search(name):
+            return
+        if self.execute("TYPE", name) == "none":  # no key is literally called this
+            self._originals[name] = b"".join(
+                bytes([int(part, 16)]) if i % 2 else part.encode()
+                for i, part in enumerate(_ESCAPED_BYTE.split(name))
+            )
 
     def execute(self, command: str, *args: object):
         safety.check_command(
             command, *args, allow_write=self.allow_write, allow_expensive=self.allow_expensive
         )
-        reply = self.client.execute_command(command, *args)
+        reply = self._readable(self.client.execute_command(command, *self._raw_args(args)))
         normalize = _NORMALIZERS.get((command.upper(), str(args[0]).upper())) if args else None
         return normalize(reply) if normalize else reply
 
@@ -207,8 +241,8 @@ class SafeRedis:
             )
         pipe = self.client.pipeline(transaction=False)
         for cmd, *args in commands:
-            pipe.execute_command(cmd, *args)
-        return pipe.execute(raise_on_error=False)
+            pipe.execute_command(cmd, *self._raw_args(args))
+        return self._readable(pipe.execute(raise_on_error=False))
 
     def ping(self) -> bool:
         return bool(self.execute("PING"))
@@ -229,7 +263,8 @@ def _build_kwargs(target: RedisTarget) -> dict:
         "socket_connect_timeout": target.connect_timeout,
         "decode_responses": True,
         # Keys, values and slowlog arguments can hold arbitrary bytes.
-        "encoding_errors": "backslashreplace",
+        # SafeRedis turns the surrogates into readable text.
+        "encoding_errors": "surrogateescape",
     }
     if target.socket_path:
         kwargs["unix_socket_path"] = target.socket_path

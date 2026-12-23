@@ -77,8 +77,7 @@ def render(report: Report, console: Console | None = None) -> None:
 
     identity = Text()
     identity.append(
-        f"Redis {s.redis_version} ({s.redis_mode}) · role {s.role} · "
-        f"uptime {human_duration(s.uptime_seconds)}"
+        f"{s.label} ({s.redis_mode}) · role {s.role} · uptime {human_duration(s.uptime_seconds)}"
     )
     console.print(Panel(identity, title="Server", expand=False))
 

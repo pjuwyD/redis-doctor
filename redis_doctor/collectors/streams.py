@@ -86,6 +86,8 @@ class StreamCollector(Collector):
         explicit = ctx.options.get("stream_names")
         if explicit:
             names = list(explicit)
+            for name in names:
+                ctx.redis.resolve_key(name)
         elif keyspace is not None:
             names = [k.key for k in keyspace.sample.keys if k.type == "stream"]
         else:

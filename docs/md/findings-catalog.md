@@ -12,7 +12,7 @@ numbers are fixed.
 
 | ID | Severity | Trigger |
 |---|---|---|
-| `server.version_outdated` | warning | major version < 7 |
+| `server.version_outdated` | warning | Redis major version < 7 (not checked on Valkey and Dragonfly) |
 | `server.recent_restart` | info | uptime < 1h |
 | `server.role_unexpected` | warning | role differs from [`expect.role`](configuration.md#expectations) or `--expect-role` |
 | `server.high_client_count` | warning/critical | connected clients ≥ 80% / 95% of maxclients |

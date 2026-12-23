@@ -64,10 +64,22 @@ def _parse_keyspace(d: dict) -> dict[str, dict[str, int]]:
     return ks
 
 
+def _identity(fields: dict) -> tuple[str, str]:
+    """The server's real name and version, not the Redis version it is compatible with."""
+    for name in ("Valkey", "Dragonfly"):
+        version = fields.get(f"{name.lower()}_version")
+        if version:
+            return name, str(version).removeprefix("df-").removeprefix("v")
+    return "Redis", str(fields.get("redis_version", "unknown"))
+
+
 def build_server_info(fields: dict) -> ServerInfo:
     keyspace = _parse_keyspace(fields)
     total_keys = sum(db.get("keys", 0) for db in keyspace.values())
+    server_name, server_version = _identity(fields)
     return ServerInfo(
+        server_name=server_name,
+        server_version=server_version,
         redis_version=fields.get("redis_version", "unknown"),
         redis_mode=fields.get("redis_mode", "standalone"),
         uptime_seconds=_int(fields, "uptime_in_seconds"),

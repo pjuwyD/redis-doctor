@@ -229,7 +229,7 @@ function renderHero() {
   const srv = r.server || {};
   hero.innerHTML =
     `<div class="big disp">${title}</div>` +
-    `<p class="small"><span class="mono">${esc(r.target)}</span><br>Redis ${esc(srv.redis_version)}, ${esc(srv.role)}, checked ${fmtTime(r.generated_at)}</p>` +
+    `<p class="small"><span class="mono">${esc(r.target)}</span><br>${esc(srv.server_name || "Redis")} ${esc(srv.server_version || srv.redis_version)}, ${esc(srv.role)}, checked ${fmtTime(r.generated_at)}</p>` +
     (id != null
       ? `<div class="hero-act"><a class="btn" href="/api/export/${Number(id)}.md" target="_blank" rel="noopener">Markdown</a><button class="btn" id="pdf">PDF</button></div>`
       : "");

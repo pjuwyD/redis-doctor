@@ -29,7 +29,7 @@ class ServerAnalyzer(Analyzer):
         th = ctx.limits("server.blocked_clients")
 
         major = _major_version(info.redis_version)
-        if major and major < 7:
+        if info.server_name == "Redis" and major and major < 7:
             findings.append(
                 Finding(
                     id="server.version_outdated",

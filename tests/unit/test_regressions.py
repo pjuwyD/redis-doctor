@@ -7,6 +7,7 @@ import sys
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import fakeredis
 import pytest
 from typer.testing import CliRunner
 
@@ -129,8 +130,25 @@ def test_redact_url_masks_only_the_password():
     assert redact_url("redis://h:1/0") == "redis://h:1/0"
 
 
-def test_non_utf8_replies_do_not_raise():
-    assert _build_kwargs(RedisTarget(host="h"))["encoding_errors"] == "backslashreplace"
+def test_non_utf8_key_is_shown_escaped_and_queried_by_its_real_name():
+    client = fakeredis.FakeStrictRedis(decode_responses=True, encoding_errors="surrogateescape")
+    client.set(b"bin:\xff\xc3\xa9", b"\xfe")
+    safe = SafeRedis(client, RedisTarget(host="h"))
+    assert _build_kwargs(safe.target)["encoding_errors"] == "surrogateescape"
+
+    _, [key] = safe.execute("SCAN", 0)
+    assert key == "bin:\\xff\u00e9"
+    assert safe.pipe([("TYPE", key), ("GETRANGE", key, 0, 9)]) == ["string", "\\xfe"]
+
+    # A new connection only has the name the user saw.
+    other = SafeRedis(client, RedisTarget(host="h"))
+    assert key_detail(other, key)["type"] == "string"
+
+
+def test_key_with_a_literal_backslash_is_left_alone():
+    client = fakeredis.FakeStrictRedis(decode_responses=True, encoding_errors="surrogateescape")
+    client.set("lit:\\xff", "x")
+    assert key_detail(SafeRedis(client, RedisTarget(host="h")), "lit:\\xff")["exists"]
 
 
 @pytest.mark.parametrize(

@@ -31,9 +31,7 @@ def render_markdown(report: Report) -> str:
 
     out.append("## Server")
     out.append("")
-    out.append(
-        f"- Redis {s.redis_version}, role {s.role}, uptime {human_duration(s.uptime_seconds)}"
-    )
+    out.append(f"- {s.label}, role {s.role}, uptime {human_duration(s.uptime_seconds)}")
     if s.maxmemory_bytes:
         pct = 100 * s.used_memory_bytes / s.maxmemory_bytes
         out.append(

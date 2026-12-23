@@ -6,6 +6,9 @@ from pydantic import BaseModel, Field
 
 
 class ServerInfo(BaseModel):
+    server_name: str = "Redis"
+    server_version: str = ""  # its own version, empty in reports from before 1.2
+    # What the server claims to be compatible with. The same thing on Redis itself.
     redis_version: str = "unknown"
     redis_mode: str = "standalone"
     uptime_seconds: int = 0
@@ -30,6 +33,10 @@ class ServerInfo(BaseModel):
     connected_slaves: int = 0
     # Per-DB keyspace, e.g. {"db0": {"keys": 12, "expires": 3}}
     keyspace: dict[str, dict[str, int]] = Field(default_factory=dict)
+
+    @property
+    def label(self) -> str:
+        return f"{self.server_name} {self.server_version or self.redis_version}"
 
 
 class MemoryStats(BaseModel):

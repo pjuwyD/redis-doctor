@@ -270,6 +270,7 @@ def key_detail(safe: SafeRedis, key: str, full: bool = False) -> dict[str, Any]:
     if full and not safe.allow_expensive:
         raise UnsafeCommandError("full value read requires unlocking full value reads")
 
+    safe.resolve_key(key)
     ktype = _s(safe.execute("TYPE", key))
     if ktype == "none":
         return {"key": key, "exists": False}

@@ -1,6 +1,8 @@
+from redis_doctor.analyzers.server_rules import ServerAnalyzer
 from redis_doctor.collectors.info import build_server_info, parse_info
 from redis_doctor.config import Config
-from redis_doctor.pipeline import run_pipeline
+from redis_doctor.models.server import ServerInfo
+from redis_doctor.pipeline import RunContext, run_pipeline
 
 
 def test_parse_info_basic():
@@ -74,3 +76,20 @@ def test_server_high_client_count_scales(safe_fake):
     assert warn["server.high_client_count"].severity == Severity.WARNING
     crit = _server_ids(safe_fake, connected_clients=98, maxclients=100)
     assert crit["server.high_client_count"].severity == Severity.CRITICAL
+
+
+def test_server_reports_its_own_name_and_version():
+    dragonfly = build_server_info({"redis_version": "6.2.11", "dragonfly_version": "df-v1.39.0"})
+    valkey = build_server_info({"redis_version": "7.2.4", "valkey_version": "8.1.13"})
+    redis = build_server_info({"redis_version": "7.4.7"})
+    labels = [s.label for s in (dragonfly, valkey, redis)]
+    assert labels == ["Dragonfly 1.39.0", "Valkey 8.1.13", "Redis 7.4.7"]
+    assert ServerInfo(redis_version="7.0.1").label == "Redis 7.0.1"  # a report from before 1.2
+
+
+def test_compatible_version_is_not_judged_as_outdated(safe_fake):
+    ctx = RunContext(redis=safe_fake, config=Config())
+    ctx.collected["info"] = build_server_info(
+        {"redis_version": "6.2.11", "dragonfly_version": "df-v1.0.0"}
+    )
+    assert "server.version_outdated" not in {f.id for f in ServerAnalyzer().analyze(ctx)}

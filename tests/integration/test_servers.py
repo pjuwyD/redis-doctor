@@ -129,12 +129,25 @@ def test_wrong_password_exits_3(target, doctor):
     assert "Authentication failed" in error
 
 
-@pytest.mark.xfail(strict=True, reason="keys that are not UTF-8 are read back by a wrong name")
 def test_binary_key_is_measured(target, doctor):
     url, client = target
-    client.set(b"bin:\xff", "x")
+    client.xadd(b"bin:\xff", {"n": 1})
     try:
-        report = doctor("scan-keys", url)
+        report = doctor("analyze", url)
+        stream = doctor("inspect-stream", url, r"bin:\xff")
     finally:
         client.delete(b"bin:\xff")
-    assert "none" not in report["stats"]["keyspace"]["type_distribution"]
+    assert report["skipped"] == stream["skipped"] == []
+    [key] = [k for k in report["stats"]["keyspace"]["sampled_keys"] if k["key"] == r"bin:\xff"]
+    assert key["type"] == "stream" and key["memory"] and key["size"] == 1
+    assert r"bin:\xff" in [s["name"] for s in report["stats"]["streams"]]
+    assert stream["stats"]["streams"][0]["length"] == 1
+
+
+def test_server_name_and_version(target, doctor):
+    url, client = target
+    server, info = doctor("analyze", url, "--only", "server")["server"], client.info("server")
+    own = [n for n in ("Valkey", "Dragonfly") if f"{n.lower()}_version" in info]
+    assert server["server_name"] == (own[0] if own else "Redis")
+    assert info[f"{server['server_name'].lower()}_version"].endswith(server["server_version"])
+    assert server["server_version"][0].isdigit()

@@ -141,6 +141,7 @@ redis-doctor analyze redis://localhost:6379 --format json --only server,memory
   "category_scores": { "server": 100, "memory": 95, "...": 100 },
   "summary": { "critical": 0, "warning": 1, "info": 1 },
   "server": {
+    "server_name": "Redis", "server_version": "7.4.7",
     "redis_version": "7.4.7", "role": "master",
     "used_memory_bytes": 5689768, "maxmemory_bytes": 50331648
   },

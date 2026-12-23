@@ -23,8 +23,7 @@ def render(report: Report, severity_filter: Severity | None, expanded: bool) -> 
             f"{report.summary.info} info"
         ),
         Text(
-            f"Redis {report.server.redis_version}  role {report.server.role}  "
-            f"target {report.target}",
+            f"{report.server.label}  role {report.server.role}  target {report.target}",
             style="dim",
         ),
     ]

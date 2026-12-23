@@ -40,7 +40,8 @@ In the GUI, the category chart shows only categories that have findings (a wall 
   "health_score": 72,
   "category_scores": { "memory": 60, "clients": 80, "streams": 40 },
   "summary": { "critical": 2, "warning": 7, "info": 11 },
-  "server": { "redis_version": "7.2.4", "role": "master",
+  "server": { "server_name": "Valkey", "server_version": "8.1.13",
+              "redis_version": "7.2.4", "role": "master",
               "used_memory_bytes": 9341553868, "maxmemory_bytes": 10737418240 },
   "findings": [
     {
